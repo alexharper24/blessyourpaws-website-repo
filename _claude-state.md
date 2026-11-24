@@ -2,31 +2,76 @@
 name: blessyourpaws-website-repo
 description: Project state for Bless Your Paws Puppies, read first every session
 kind: breeder-site
-updated: 2026-10-17
+updated: 2026-11-23
+seo_run: {date: 2026-11-03, mode: plan, proposal: "C:\\Git_Repos\\hs-seo-data\\blessyourpaws\\2026-11-03\\proposal.md", held_back: [g1-money-searches, g1-competitors]}
 gate: G5
 review_url: ""
 live_url: "https://blessyourpawspuppies.com"
+context:
+  written: 2026-11-03
+  written_from: "scripts/scaffold.py constants, data/*.json, this file's closed items, repo CLAUDE.md"
+  nap: {name: "Bless Your Paws Puppies", phone: "(574) 377-8023", address: "none published, home-based", service_area_text: "northern Indiana", source: published}
+  service_area:
+    - {value: "northern Indiana on the site; areaServed schema names Warsaw, Winona Lake and Indiana", source: published}
+    - {value: "Business Profile lists 19 service areas led by Goshen and Warsaw (read 2026-09-23)", source: published}
+    - {value: "delivery through Furry Freight to the 26 states on its rate map, listed on the puppies page", source: published}
+  services:
+    - {value: "Munchkin Bernedoodle puppies, one litter on the site (8 puppies: 5 available, 3 adopted in data/puppies.json on 2026-11-03)", source: published}
+    - {value: "Doberman Pinscher line switched off on the site since 2026-08-23, may return", source: confirmed}
+    - {value: "a Maltipoo line planned for later, not on the site", source: confirmed}
+  conversion:
+    - {value: "puppy application form (apply), waitlist form, inquiry form", source: published}
+    - {value: "phone call or text to the number above", source: published}
+    - {value: "online deposit and balance payment from each puppy page", source: published}
+  market: {value: "national, because puppies ship to 26 states; how far buyers come from in practice is not recorded", source: published}
+  facts:
+    - {fact: "how buyers found Bless Your Paws for the puppies adopted so far", source: unknown}
+    - {fact: "litters planned per year and when the next one is due", source: unknown}
+    - {fact: "whether the Doberman line and the Maltipoo line are meant to be searched for under this site", source: unknown}
+    - {fact: "one review published on the site, from a buyer who reserved a puppy from this litter", source: published}
 open:
+  # G1 Discovery, still owed by a live site (added by the seo-run of 2026-11-03)
+  - {id: g1-business, gate: G1, blocked_on: alex, item: "Business model and audiences unanswered: litters per year and the next due date, whether the Doberman and Maltipoo lines belong to this site, which buyers (local or the 26 delivery states), what a good year looks like, which contact counts as the win, and what sets Hope and Joy apart. Questions in the 2026-11-03 proposal"}
+  - {id: g1-sales-by-entity, gate: G1, blocked_on: client, item: "How each adopted or reserved family first found the business, and which puppies went first. Questions in the 2026-11-03 proposal"}
+  - {id: g1-money-searches, gate: G1, blocked_on: alex, item: "HELD BACK until a keyword source is chosen (free Ahrefs Webmaster Tools cannot do it) and g1-business is answered"}
+  - {id: g1-competitors, gate: G1, blocked_on: alex, item: "HELD BACK until g1-business is answered, because the competitor set depends on which lines and buyers the site is for"}
+  - {id: g1-serp-class, proposal: P2, gate: G1, blocked_on: claude, item: "No page-one class recorded for any of the ten target searches. Google in a private window, one line per target to serp/serp-checks.txt in the run cache"}
+  - {id: g1-names, proposal: P3, gate: G1, blocked_on: alex, item: "Name-variant check not run. GSC shows munchkin bernadoodle (18 impressions) and seven other variants the 2026-09-23 Semrush pull scored at 0. One Bulk Analysis once a keyword source exists"}
+  - {id: g1-discovery, proposal: P4, gate: G1, blocked_on: alex, item: "Discovery covers part of one line only, with no Questions export. Waits on g1-business for the line list, then Keyword Magic broad and Questions per line"}
   # G2 Build, still owed by a live site
   # G4 Launch
+  - {id: g4-analytics, proposal: P8, gate: G4, blocked_on: alex, item: "GA4 counts visits, no Cloudflare Web Analytics beacon on the site. Alex chooses GA4 as the count or turning on Web Analytics with a privacy-page line in the same commit"}
   - {id: joy-payment-email, gate: G5, blocked_on: alex, item: "Joy's email address, to verify in Email Routing and add to NOTIFY_TO and allowed_destination_addresses in wrangler.jsonc so she gets payment emails too"}
-  - {id: g4-bing, gate: G4, blocked_on: alex, item: "Bing Webmaster Tools not set up. Google Search Console is verified with the sitemap submitted"}
+  - {id: g4-bing, runbook_task: g4-search-consoles, gate: G4, blocked_on: alex, item: "Bing Webmaster Tools not set up. Google Search Console is verified with the sitemap submitted. Asked again in the 2026-11-03 proposal: import from Search Console, or leave it off"}
   # G5 Grow
-  - {id: g5-gbp-photos, gate: G5, blocked_on: client, item: "The profile carries ONE photo, owner-posted 29 days ago. Everything else about the profile is right, so photos are the whole remaining gap. Hope and Joy already have the puppy sets used on the site"}
+  - {id: g5-lancaster-link, proposal: P1, gate: G5, blocked_on: client, item: "Lancaster Puppies listing's Website link is http://Puppyconnection.com, not this site (read 2026-11-03), and Bing's AI summary quotes an old Smurf listing from it. Hope changes the field and removes old ads, or Alex confirms it is intended"}
+  - {id: g5-instagram, proposal: P6, gate: G5, blocked_on: client, item: "@blessyourpawspuppies on Instagram carries the exact name and a northern Indiana bio. Hope and Joy confirm whether it is theirs; if so it joins sameAs and its bio links here, if not it is recorded beside g5-name-collision"}
+  - {id: g5-areaserved-goshen, proposal: P11, gate: G5, blocked_on: claude, item: "Optional. Add Goshen, the profile's leading service area, to areaServed in scripts/scaffold.py. Name and phone already match exactly on all 32 pages, schema and profile. Awaits approval"}
+  - {id: g5-gbp-listings, proposal: P5, gate: G5, blocked_on: alex, item: "Both Google reviews have no owner reply, and no Bing Places or Apple Maps listing found (Apple checked through DuckDuckGo only). Owners reply; Bing Places imported from Google and Apple Business Connect claimed, with sign-in by Alex or the client"}
+  - {id: g5-local-links, proposal: P7, gate: G5, blocked_on: client, item: "Ask Furry Freight for a partner link, ask about a Kosciusko Chamber membership and which vet they use. Listing on Puppy Connection is Alex's call, not assumed. Lancaster and Instagram links are under g5-lancaster-link and g5-instagram"}
+  - {id: g5-gbp-photos, gate: G5, blocked_on: client, item: "The profile carried ONE photo, owner-posted 29 days ago, on 2026-09-23. On 2026-11-03 the latest photo is the owner's from 7 days ago, but the photo count was not read, so this stays open until the count is confirmed. Hope and Joy already have the puppy sets used on the site"}
   - {id: g5-name-collision, gate: G5, blocked_on: alex, item: "At least four unrelated businesses trade as Bless Your Paws: a groomer in Shelbyville TN, a pet sitter in Asheville, a Yelp pet-sitting listing in New Mexico, and a Pup Strut Society account. They crowd page one for the bare brand name. The site ranks first for the full name, so the exposure is on the short form"}
-  - {id: g5-reviews, gate: G5, blocked_on: client, item: "No review habit established and the site has no reviews to mark up. aggregateRating must stay absent until real reviews exist"}
+  - {id: g5-reviews, gate: G5, blocked_on: client, item: "No review habit established. On 2026-11-03 the Business Profile shows 2 Google reviews at 5.0 (Brenda Wilkey, Don Williams) and the site publishes one buyer note. aggregateRating stays absent until real reviews are visible on the page. Questions for Hope (ask on go-home day, publish more notes) in the 2026-11-03 proposal"}
   - {id: g5-indexing, gate: G5, blocked_on: alex, item: "20 of 22 pages are Discovered - currently not indexed. Diagnosed 2026-09-23 as crawl priority, NOT a technical block: every page returns 200 to Googlebot with a self-canonical, robots allows all, the sitemap reads Success with 22 URLs, and Crawl Stats shows 183 requests, 100% OK, no host problems, 93ms. But 97% of those requests were refreshes of already-known pages and 3% discovery, so Google has barely tried the 20. Levers are manual Request Indexing on the evergreen pages first (puppies, parents, process, health-guarantee, about), body links from the two indexed pages, and external links, starting with Furry Freight linking back as a partner"}
   - {id: g5-money-pages, gate: G5, blocked_on: claude, item: "Two of the three breeder money pages earn nothing. Available puppies has drawn no impressions at all and parents is among the undiscovered pages, so the breed guide is carrying all three roles on its own"}
-  - {id: g5-guide-converts, gate: G5, blocked_on: claude, item: "The breed guide holds most of the site's impressions and almost none of its clicks, because it reads as a reference article rather than a place to buy a puppy. It is also the only money page that survives the litter, so it is where the buying path belongs"}
+  - {id: g5-guide-converts, gate: G5, blocked_on: alex, item: "Buying block (available puppies, price lines, Apply and Waitlist) and four direct-answer FAQ items live on the breed guide since commit 64753bc, 2026-11-23. Stays open until Search Console shows the guide converting impressions to clicks; read at the next monthly check, against 227 impressions at 1.8% clicked in November 1-21"}
   - {id: g5-growth-data, gate: G5, blocked_on: client, item: "The size page has no growth-by-age section because no real figures exist. When this litter is weighed at intervals, or grows up, those numbers are what searchers want and what replaces the parents-based projection"}
   - {id: g5-agreement-cash, gate: G5, blocked_on: alex, item: "The purchase agreement page contradicts itself: its summary says the $2,000 price applies where the balance is paid in cash, its terms say the deposit and balance must both be cash. Legal copy, so not edited"}
   - {id: owner-editor, gate: G5, blocked_on: alex, item: "BUILT AND DEPLOYED 2026-10-16 at admin.blessyourpawspuppies.com (spec docs/owner-editor-spec.md, log docs/editor-build.md, guide docs/editor-guide.md). Waiting on Alex: GITHUB_TOKEN secret, one sign-in and test publish, then invite Hope and Joy. From the first publish the database owns data/puppies, litters, adults and reviews"}
   - {id: remote-signing, gate: G5, blocked_on: client, item: "Remote health guarantee signing built 2026-10-15 (sign.html, guarantee-links.html, PDF via self-hosted jsPDF). Waiting on Hope to confirm the site wording matches her paper guarantee, the new agreement sentence and the disclosure field, then a real test signing. The public guarantee page still describes itself as a summary of the signed copy"}
   - {id: g5-monthly, gate: G5, blocked_on: alex, item: "Monthly Search Console and profile check not running, and no content cluster in progress"}
-  - {id: g5-ai-check, gate: G5, blocked_on: alex, item: "AI visibility check never run. Ask the buying questions in ChatGPT, Perplexity and Gemini and record who gets named"}
+  - {id: g5-ai-check, proposal: P12, gate: G5, blocked_on: alex, item: "AI visibility check never run. Ask the buying questions in ChatGPT, Perplexity and Gemini and record who gets named"}
   # Breeder-specific, from the lifecycle business-type table
   - {id: breeder-puppy-301, gate: G5, blocked_on: claude, item: "Retire the litter when every puppy is adopted: 301 each puppy-<slug> to /puppies in _redirects, remove the eight pages and their sitemap entries, and leave the photographs in the gallery. Not due until the last puppy is spoken for, and the per-puppy Adopted state already works. The colors page needs no edit at retirement, since its examples come from MUNCHKINS"}
+  - {id: g5-heard-about-dimension, gate: G5, blocked_on: alex, item: "The application now asks how the family heard about us (required) and generate_lead sends it to GA4 as heard_about. Register heard_about as an event-scoped custom dimension in GA4 Admin so it shows in reports"}
+  - {id: g5-go-home-date, gate: G5, blocked_on: claude, item: "The puppies page and each puppy page still list Can go home September 16, 2026, a past date. The breed guide already says ready to go home now once the date passes; apply the same rule to those rows if Alex agrees"}
 closed:
+  - {id: g2-sitemap-images, closed: 2026-11-23, evidence: "build_meta() in scripts/scaffold.py writes image entries from the largest srcset candidate on each page. Live sitemap.xml carries 379 image entries, 218 unique files, every one returned 200 on a live fetch after commit 64753bc"}
+  - {id: g4-html-301, closed: 2026-11-23, evidence: "build_retired() writes a 301 for every generated page .html address into _redirects (the fix belonged there, not the Worker). Live curl -sI: /puppies.html, /index.html, /what-is-a-munchkin-bernedoodle.html each 301 to the clean path, /apply.html?puppy=Eden 301 to /apply?puppy=Eden with the query kept, /puppies 200"}
+  - {id: search-review-2026-11-23, closed: 2026-11-23, evidence: "All five approved changes live from commit 64753bc and checked by live fetch: guide buying block with 3 cards and FAQPage of 20, apply form heard_about required, Munchkin vs Mini size table, Mini size section and FAQPage of 3, puppies page leads with available puppies then waitlist then adopted, sitemap images and .html 301s. Review in hs-seo-data/blessyourpaws/2026-11-23"}
+  - {id: g1-old-site, closed: 2026-11-03, evidence: "No site existed before this build, so there are no legacy URLs. All 27 URLs in the Search Console pull (reporting-d1/pages.json) are pages of the current domain, and docs/owner-editor-spec.md records the content never came from a Wix export"}
+  - {id: g3-redirects, closed: 2026-11-03, evidence: "The only legacy URLs, /our-dogs and /our-dogs.html, are in _redirects and both returned 301 to https://blessyourpawspuppies.com/parents on a live fetch. Output in hs-seo-data/blessyourpaws/2026-11-03/technical/"}
+  - {id: g4-legacy-check, closed: 2026-11-03, evidence: "Live fetches: http apex and www/puppies each 301 in one hop to the https apex, /our-dogs and /our-dogs.html 301 to /parents, sitemap.xml 200, unknown path 404, and /CLAUDE.md, /_claude-state.md, /scripts/scaffold.py and /data/puppies.json all 404. The .html 307 is carried separately as g4-html-301"}
   - {id: checkout-build, closed: 2026-10-17, evidence: "Live from commit 81a1496: puppy pages pay through /api/checkout on live keys, payments mark puppies reserved or adopted and email Hope, prices are on the litter in the editor, the three Payment Links are deactivated. Joy's payment emails wait on her address. Record in docs/checkout-build.md"}
   - {id: account-move, closed: 2026-10-16, evidence: "domain, zone, redirect, info@ forwarding and the Worker run in the Bless Your Paws Puppies account; test email delivered; Workers Builds there deployed 6e1396e. Record in docs/account-move.md"}
   - {id: g5-key-events, closed: 2026-10-15, evidence: "contact and generate_lead marked as key events in GA4 Admin, Events, once each had been received (contact from Alex's test tap, generate_lead from a real form send). Custom dimensions form_name, method, link_location, destination and link_text registered 2026-10-12"}
