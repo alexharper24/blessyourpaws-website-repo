@@ -290,6 +290,16 @@ M_PRICE_CASH_TAXED = _M["cash_taxed"]
 # What a full payment charges: the list price with tax.
 M_PRICE_TAXED = _M["taxed"]
 M_BORN, M_HOME = _fmt_date(M_LITTER["born"]), _fmt_date(M_LITTER["home"])
+
+# Once a litter's go-home date has passed, a date in the past reads stale, so the
+# "Can go home" rows say "Ready now" (Alex, 2026-11-23). Settled at build time, and the
+# editor rebuilds the site on every publish, so the switch happens on the next publish.
+import datetime
+def home_ready(iso):
+    return iso <= datetime.date.today().isoformat()
+def home_value(iso):
+    return "Ready now" if home_ready(iso) else _fmt_date(iso)
+M_HOME_V = home_value(M_LITTER["home"])
 D_BORN, D_HOME = "April 14, 2026", "Ready now"
 
 CHIP_DRAFT  = '<span class="chip chip-draft">Draft, confirm before launch</span>'
@@ -3094,7 +3104,7 @@ def build_pages():
             blocks.append(f'''  <div class="section-head" style="margin-top:clamp(2.75rem,4.5vw,4rem)">
     <div>
       <h2 style="margin:0">{dam} and {sire}</h2>
-      <p class="fine" style="margin:.35rem 0 0">Born {_fmt_date(lt["born"])}. Can go home as soon as {_fmt_date(lt["home"])}.
+      <p class="fine" style="margin:.35rem 0 0">Born {_fmt_date(lt["born"])}. {'Ready to go home now.' if home_ready(lt["home"]) else 'Can go home as soon as ' + _fmt_date(lt["home"]) + '.'}
         Expected adult size {lt["size"]}.</p>
     </div>
   </div>
@@ -3197,7 +3207,7 @@ def build_pages():
         {M_BORN}. {avail_sentence}</p>
       <ul class="facts">
         {PRICE_FACTS}
-        <li><span class="k">Can go home</span><span class="v">{M_HOME}</span></li>
+        <li><span class="k">Can go home</span><span class="v">{M_HOME_V}</span></li>
         <li><span class="k">Expected adult size</span><span class="v">{M_SIZE}</span></li>
       </ul>
       <p class="fine">{SIZE_NOTE}</p>
@@ -3383,7 +3393,7 @@ def build_pages():
         <li><span class="k">Cash adoption fee</span><span class="v">${M_PRICE_CASH:,}</span></li>
         <li><span class="k">Sales tax</span><span class="v">{IN_TAX_PCT}, added to the total</span></li>
         <li><span class="k">Born</span><span class="v">{M_BORN}</span></li>
-        <li><span class="k">Can go home</span><span class="v">{M_HOME}</span></li>
+        <li><span class="k">Can go home</span><span class="v">{M_HOME_V}</span></li>
         <li><span class="k">Expected adult size</span><span class="v">{M_SIZE}</span></li>
       </ul>
       <p class="fine">{SIZE_NOTE}</p>
@@ -4111,10 +4121,7 @@ def build_pages():
     # The buying step near the top of the breed guide (2026-11-23 search review). The guide
     # carries most of the site's search impressions, and the page-one results for the breed
     # name show puppies and prices up front. Cards and prices are derived, never written.
-    # Past the go-home date the puppies are ready now, and a date in the past reads stale.
-    # Settled at build time, and the editor rebuilds the site on every publish.
-    import datetime
-    GUIDE_HOME = ("ready to go home now" if M_LITTER["home"] <= datetime.date.today().isoformat()
+    GUIDE_HOME = ("ready to go home now" if home_ready(M_LITTER["home"])
                   else f"can go home as soon as {M_HOME}")
     guide_open_cards = "\n".join(card(s_, n_, x_, c_, M_PRICE, "Munchkin Bernedoodle")
                                   for s_, n_, x_, c_, _ in M_OPEN)
@@ -5360,7 +5367,10 @@ def build_pages():
         lt_facts = ('        <li><span class="k">Expected adult size</span>'
                     f'<span class="v">{lt["size"]}</span></li>')
         puppy_page(s, n, x, c, note, lt["price"], "Munchkin Bernedoodle", _fmt_date(lt["born"]),
-                   _fmt_date(lt["home"]), M_KIT, litter_parents(lt), lt_facts)
+                   # an adopted or reserved puppy keeps the date: "Ready now" reads as an
+                   # offer, and the repo rule is that copy never says whether she is home
+                   _fmt_date(lt["home"]) if s in SPOKEN_FOR else home_value(lt["home"]),
+                   M_KIT, litter_parents(lt), lt_facts)
     for s, n, x, c, note in D_LIST:
         puppy_page(s, n, x, c, note, D_PRICE, "Doberman Pinscher", D_BORN, D_HOME,
                    D_KIT, D_PARENTS, d_facts)
