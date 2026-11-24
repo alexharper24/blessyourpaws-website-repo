@@ -15,7 +15,7 @@ import functools, glob, hashlib, json, os, re
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 os.chdir(ROOT)
 
-V = 195
+V = 196
 # The live host. GitHub Pages was disabled on 2026-08-26 and BASE was left pointing at it,
 # which 404'd every canonical, the whole sitemap, the share links and og:image: a texted
 # link showed no card at all and the messaging app scraped a transparent logo instead.
@@ -340,6 +340,18 @@ def size_note(lt):
             "arrived at it</a>.")
 
 SIZE_NOTE = size_note(M_LITTER)
+
+# The price lines the puppies page lists, shared so the breed guide quotes them word for
+# word rather than restating the prices in its own phrasing (2026-11-23 search review).
+PRICE_FACTS = f"""<li><span class="k">Adoption fee</span><span class="v">${M_PRICE:,}</span></li>
+        <li><span class="k">Deposit to reserve</span><span class="v">${DEPOSIT}</span></li>
+        <li><span class="k">Cash adoption fee</span><span class="v">${M_PRICE_CASH:,}</span></li>
+        <li><span class="k">Sales tax</span><span class="v">{IN_TAX_PCT}, added to the total</span></li>"""
+
+# Puppies still for sale, in data order. Derived, so the guide and the puppies page lose a
+# card the moment a puppy is reserved in the editor.
+M_OPEN = [m for m in MUNCHKINS if m[0] not in SPOKEN_FOR]
+M_TAKEN = [m for m in MUNCHKINS if m[0] in SPOKEN_FOR]
 LITTER_ALT = M_LITTER.get("photo_alt") or "Our Munchkin Bernedoodle litter asleep side by side"
 
 M_KIT = ["Vaccination and health record", "Examination by our vet", "Microchipped",
@@ -889,6 +901,8 @@ a.packet-link:hover .packet{border-color:var(--sage-deep)}
 .facts{list-style:none;margin:0 0 1.25rem;padding:0;border-top:1px solid var(--rule)}
 .facts li{display:flex;justify-content:space-between;gap:1rem;padding:.6rem 0;
   border-bottom:1px solid var(--rule);font-size:.97rem}
+/* the price lines under the breed guide's available puppies: a reading width, not the row */
+.facts.guide-price{max-width:34rem;margin:1.75rem 0 .75rem}
 a[href^="mailto:"]{overflow-wrap:anywhere}
 .foot-grid>*,.foot-top>*{min-width:0}
 
@@ -1323,6 +1337,14 @@ textarea{min-height:8rem}
   .closing .btn-row{flex-direction:column;align-items:stretch}
   .closing .btn-row>.btn{justify-content:center}
 }
+
+/* ---------- comparison tables (Munchkin vs Mini page) ---------- */
+.cmp-wrap{max-width:60rem;margin:2rem auto 0;overflow-x:auto}
+.cmp{width:100%;border-collapse:collapse;font-size:.97rem;text-align:left}
+.cmp th,.cmp td{padding:.7rem .75rem .7rem 0;vertical-align:top;
+  border-bottom:1px solid rgba(127,142,121,.45)}
+.cmp thead th{font-size:.8rem;letter-spacing:.06em;text-transform:uppercase}
+.cmp tbody th{font-weight:700}
 
 /* ---------- FAQ accordion ---------- */
 .faq{max-width:60rem;margin:0 auto;border-top:1px solid var(--rule)}
@@ -1867,6 +1889,7 @@ JS = """// Bless Your Paws Puppies - v2
       // Formspree stamps submissions in UTC, so the email and dashboard carry Indiana time
       // too (Alex, 2026-10-12). Read from the visitor's clock, converted to Eastern.
       var data = new FormData(f);
+      var heard = data.get('heard_about') || '';
       try {
         data.append('Submitted (Indiana time)', new Date().toLocaleString('en-US', {
           timeZone: 'America/Indiana/Indianapolis', month: 'long', day: 'numeric',
@@ -1878,7 +1901,11 @@ JS = """// Bless Your Paws Puppies - v2
         headers: { Accept: 'application/json' }
       }).then(function(r){
         // Counted only once Formspree accepts it, so a failed send is never a lead.
-        if (r.ok) track('generate_lead', { form_name: f.getAttribute('data-form') || 'form' });
+        if (r.ok){
+          var lead = { form_name: f.getAttribute('data-form') || 'form' };
+          if (heard) lead.heard_about = heard;
+          track('generate_lead', lead);
+        }
         if (r.ok) done(f.hasAttribute('data-applied')
           ? 'Thank you. That came through, and Hope will be in touch soon. You can put a deposit down now if you are ready.'
           : 'Thank you. That came through, and Hope will be in touch soon.', true);
@@ -3016,8 +3043,45 @@ def build_pages():
     # One litter: the grid sits under the hero exactly as it always has. More than one:
     # each litter gets its own heading and grid, newest first, and the hero describes the
     # newest litter.
+    # With one litter the page leads with the puppies still for sale and the waitlist, and
+    # the spoken-for puppies follow as the record of the litter (2026-11-23 search review).
+    # They keep their cards and pages per the repo rule that adopted puppies stay on the site.
+    n_open = len(M_OPEN)
+    avail_sentence = (f"{n_word(n_open)} {'is' if n_open == 1 else 'are'} still looking for a family."
+                      if n_open else "Every puppy in this litter has found a family.")
+    taken_block = ""
     if len(SHOWN_LITTERS) <= 1:
-        litter_grids = f'  <div class="pgrid cols-4" style="margin-top:clamp(2.75rem,4.5vw,4rem)">{m_cards}</div>'
+        open_cards = "\n".join(card(s, n, x, c, M_PRICE, "Munchkin Bernedoodle", first=(k == 0))
+                               for k, (s, n, x, c, _) in enumerate(M_OPEN))
+        taken_cards = "\n".join(card(s, n, x, c, M_PRICE, "Munchkin Bernedoodle")
+                                for s, n, x, c, _ in M_TAKEN)
+        litter_grids = (f'''  <div class="section-head" id="available" style="margin-top:clamp(2.75rem,4.5vw,4rem)">
+    <div>
+      <p class="eyebrow">{AVAIL_EYEBROW}</p>
+      <h2 style="margin:0">Puppies still looking for a family</h2>
+    </div>
+  </div>
+  <div class="pgrid cols-4" style="margin-top:1.5rem">{open_cards}</div>''' if M_OPEN else "")
+        waitlist_band = f'''
+<section class="band-pink"><div class="wrap center">
+  <p class="eyebrow">The next litter</p>
+  <h2>{'Not seeing the right puppy?' if M_OPEN else 'Hear about the next litter first'}</h2>
+  <p class="lede" style="max-width:60ch;margin:0 auto">Waitlist families hear about the next
+    litter first, in the order they joined. Joining costs nothing and commits you to nothing.</p>
+  <div class="btn-row" style="justify-content:center;margin-top:1.25rem"><a class="btn btn-primary" href="waitlist.html">Join the waitlist</a></div>
+</div></section>'''
+        taken_block = waitlist_band + (f'''
+<section><div class="wrap">
+  <div class="section-head">
+    <div>
+      <p class="eyebrow">The rest of the litter</p>
+      <h2 style="margin:0">Already with their families</h2>
+      <p class="fine" style="margin:.35rem 0 0">{n_word(len(M_TAKEN))} of the {n_word(M_TOTAL).lower()} puppies
+        {'has' if len(M_TAKEN) == 1 else 'have'} been adopted or reserved. They stay here so you can see the whole litter.</p>
+    </div>
+  </div>
+  <div class="pgrid cols-4" style="margin-top:1.5rem">{taken_cards}</div>
+</div></section>''' if M_TAKEN else "")
     else:
         blocks, k0 = [], 0
         for lt in reversed(SHOWN_LITTERS):
@@ -3130,25 +3194,21 @@ def build_pages():
     {desktop_only_img(M_LITTER['photo'], cls='framed hic-photo hide-mobile keep-wide', alt=LITTER_ALT, sizes=PHOTO_WIDE)}
     <div class="hic-copy">
       <p class="lede">{litter_intro(M_LITTER)}. Born
-        {M_BORN}. Each card below says whether that puppy is still available.</p>
+        {M_BORN}. {avail_sentence}</p>
       <ul class="facts">
-        <li><span class="k">Adoption fee</span><span class="v">${M_PRICE:,}</span></li>
-        <li><span class="k">Deposit to reserve</span><span class="v">${DEPOSIT}</span></li>
-        <li><span class="k">Cash adoption fee</span><span class="v">${M_PRICE_CASH:,}</span></li>
-        <li><span class="k">Sales tax</span><span class="v">{IN_TAX_PCT}, added to the total</span></li>
-        <li><span class="k">Born</span><span class="v">{M_BORN}</span></li>
+        {PRICE_FACTS}
         <li><span class="k">Can go home</span><span class="v">{M_HOME}</span></li>
         <li><span class="k">Expected adult size</span><span class="v">{M_SIZE}</span></li>
       </ul>
       <p class="fine">{SIZE_NOTE}</p>
       <div class="btn-row" style="margin-top:1rem">
-        <a class="btn btn-pink breed-link" href="what-is-a-munchkin-bernedoodle.html">What is a Munchkin Bernedoodle?</a>
-        <a class="btn btn-ghost" href="bernedoodle-colors.html">Colors and patterns</a>
+        {'<a class="btn btn-primary" href="apply.html">Apply for a puppy</a>' if M_OPEN else ''}
+        <a class="btn {'btn-ghost' if M_OPEN else 'btn-primary'}" href="waitlist.html">Join the waitlist</a>
       </div>
     </div>
   </div>
 {litter_grids}'''
-        PUPPIES_TAIL = f'''
+        PUPPIES_TAIL = f'''{taken_block}
 <section class="band-raise"><div class="wrap">
   <div class="section-head">
     <div><h2 style="margin:0">Meet their parents</h2></div>
@@ -3389,6 +3449,14 @@ def build_pages():
     faq = [
       ("How big does a Munchkin Bernedoodle get?",
        f"Most mature between 10 and 25 lbs and stand roughly 12 to 15 inches at the shoulder. <a href=\"puppies.html\">Our current litter</a> is expected at {M_SIZE} full grown. Size varies puppy to puppy, so ask us about the one you love."),
+      ("How much does a Munchkin Bernedoodle cost?",
+       f"Ours are ${M_PRICE:,}, or ${M_PRICE_CASH:,} when the deposit and the balance are both paid in cash, with {IN_TAX_PCT} Indiana sales tax added. A ${DEPOSIT} deposit reserves your puppy. <a href=\"munchkin-bernedoodle-price.html\">What the price covers</a> is on our price page."),
+      ("Is a Munchkin Bernedoodle a real breed?",
+       "It is a cross rather than a registered breed. The American Kennel Club does not register Bernedoodles of any size, and in the Bernedoodle world Munchkin describes small overall size. Ours are a Mini Multi Gen Bernedoodle crossed with a Cavalier King Charles Spaniel."),
+      ("When is a Munchkin Bernedoodle full grown?",
+       "<a href=\"munchkin-bernedoodle-size.html#growth\">Small-breed dogs usually reach their adult size between 6 and 12 months of age</a>, and the fastest growth is over by about 6 to 8 months."),
+      ("Where can I find Munchkin Bernedoodle puppies for sale in Indiana?",
+       f"We raise ours in our home in northern Indiana, and <a href=\"puppies.html\">the puppies still available</a> are listed with their prices. You can collect your puppy from us, or our delivery partner, {FF_NAME}, brings puppies to families in {FF_STATE_COUNT} states."),
       ("How does a Munchkin Bernedoodle end up so small?",
        "By breeding down through generations and crossing in a naturally smaller parent breed. Ours come from a 22 lb Mini Multi Gen Bernedoodle mother and a 19 lb Cavalier father."),
       ("How is this different from a Mini or Micro Bernedoodle?",
@@ -3420,7 +3488,7 @@ def build_pages():
        "A vaccination and health record, our vet's exam, a microchip, a small bag of the food they are already eating, a collar and leash, a blanket, and toys."
        + (" Doberman puppies also come with AKC registration, a one year genetic health guarantee, microchipping, tail docked and dew claws removed." if SHOW_DOBERMANS else "")),
       ("How do I reserve one, and is the deposit refundable?",
-       "<a href=\"process.html\">A $500 deposit reserves your puppy</a> and applies to your balance. The deposit is non-refundable. If you change your mind about which puppy, you can move it to another available puppy."),
+       f"<a href=\"process.html\">A ${DEPOSIT} deposit reserves your puppy</a> and applies to your balance. The deposit is non-refundable. If you change your mind about which puppy, you can move it to another available puppy."),
     ]
     faq_ld = json.dumps({"@context": "https://schema.org", "@type": "FAQPage",
       "mainEntity": [{"@type": "Question", "name": q,
@@ -3491,10 +3559,64 @@ def build_pages():
     # ---- Munchkin vs Mini vs Micro -------------------------------------------------------
     # Never labels these puppies Mini. Parent-breed sizes are the AKC's; Mini and Micro are
     # breeder terms with no registry standard. No dwarfism or genetics discussion.
+    # Mini size searches (2026-11-23 search review). No Mini weight range is stated,
+    # because no registry sets one and none was supplied. The sizes shown are the AKC
+    # parent-breed figures already on the site, the Munchkin range the site already uses,
+    # and our own dam's breed and weight from data/adults.json.
+    _dam = ADULTS.get(M_LITTER["dam"], {})
+    _dam_w = _weight(M_LITTER["dam"])
+    DAM_MINI = (f"{_dam['name']}, the mom of our litter, is a {_dam['breed']} who weighs {_dam_w}"
+                if _dam and _dam_w and "Mini" in _dam.get("breed", "") else "")
+    mini_copy = ('<p>There is no single answer, because no registry sets a size for a Mini. '
+      'A Mini Bernedoodle gets its size from the smaller Poodle in its background. A Miniature '
+      'Poodle is 10 to 15 lbs and a Bernese Mountain Dog is 70 to 115 lbs, so the size a Mini '
+      'finishes at depends on which parents and which generation it comes from.</p>'
+      + (f'<p>{DAM_MINI}. One dog is not a standard, but it shows the kind of size the word '
+         'can mean.</p>' if DAM_MINI else '')
+      + '<p>The way to compare a Mini with a Munchkin is to ask each breeder for the parents\' '
+      'weights. Ours are on the <a href="parents.html">parents</a> page, and our '
+      '<a href="munchkin-bernedoodle-size.html">size guide</a> shows how we estimate the '
+      'litter\'s adult weight from them.</p>')
+    VS_SIZES = f"""<section><div class="wrap">
+  <p class="eyebrow center">Sizes side by side</p>
+  <h2 class="center">How big each one gets</h2>
+  <p class="lede center" style="max-width:62ch;margin:.5rem auto 0">Only the Munchkin
+    comes with a range we can give you, because it is the one we breed. Mini and Micro
+    have no set size, so the honest answer for them is where the size comes from.</p>
+  <div class="cmp-wrap"><table class="cmp">
+    <thead><tr><th scope="col">Bernedoodle</th><th scope="col">Where the size comes from</th><th scope="col">How big</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Standard</th><td>A Bernese Mountain Dog and a Standard Poodle.</td><td>Can reach 70 lbs or more.</td></tr>
+      <tr><th scope="row">Mini</th><td>A smaller Poodle in place of the Standard.</td><td>No set size. It depends on the Poodle parent and the generation.</td></tr>
+      <tr><th scope="row">Micro</th><td>Bred smaller than a typical Mini.</td><td>No set size. The name describes small rather than a recipe.</td></tr>
+      <tr><th scope="row">Munchkin</th><td>A Bernedoodle crossed with a Cavalier King Charles Spaniel.</td><td>Usually 10 to 25 lbs full grown. Our current litter is expected at {M_SIZE}.</td></tr>
+    </tbody>
+  </table></div>
+</div></section>
+
+""" + hic_pair('How big does a Mini Bernedoodle get?',
+        img_tag('troy-01', folder='dogs', cls='framed hic-photo',
+                alt='Troy, the Mini Multi Gen Bernedoodle who is the mother of our litter',
+                sizes=PHOTO_WIDE),
+        mini_copy, band='band-raise', sid='mini-size')
+    vs_faq = [
+      ("How big does a Mini Bernedoodle get?",
+       "No registry sets a size for a Mini Bernedoodle, so it depends on the Poodle parent and the generation. Ask the breeder for both parents' weights, because those predict adult size better than the name does."),
+      ("Is a Munchkin Bernedoodle the same as a Mini Bernedoodle?",
+       "No. A Mini Bernedoodle is a Bernese Mountain Dog and Poodle cross made small with a smaller Poodle. A Munchkin adds a third breed, the Cavalier King Charles Spaniel, which brings the size down and adds the Cavalier's temperament."),
+      ("How big does a Munchkin Bernedoodle get?",
+       f"Most mature between 10 and 25 lbs and stand roughly 12 to 15 inches at the shoulder. Our current litter is expected at {M_SIZE} full grown."),
+    ]
+    VS_FAQ_LD = json.dumps({"@context": "https://schema.org", "@type": "FAQPage",
+      "mainEntity": [{"@type": "Question", "name": q,
+        "acceptedAnswer": {"@type": "Answer", "text": re.sub(r"<[^>]+>", "", a)}} for q, a in vs_faq]})
+    VS_FAQ_HTML = "\n".join(
+      f'  <details><summary>{q}</summary><div class="ans"><p>{a}</p></div></details>'
+      for q, a in vs_faq)
     page("munchkin-vs-mini-bernedoodle.html",
-      f"Munchkin vs Mini vs Micro Bernedoodle | {BRAND}",
-      "How a Munchkin Bernedoodle differs from a Mini or Micro Bernedoodle: how each is "
-      "bred to be small, the parent breeds' sizes, and why the names overlap.",
+      f"Munchkin vs Mini vs Micro Bernedoodle Size | {BRAND}",
+      "How big a Mini Bernedoodle gets next to a Munchkin or Micro Bernedoodle: how each "
+      "is bred to be small, the parent breeds' sizes, and why the names overlap.",
       f"""<section><div class="wrap">
   <div class="grid-2 narrow-left hic">
     <div class="col-title hic-head">
@@ -3526,6 +3648,8 @@ def build_pages():
   </div>
 </div></section>
 
+{VS_SIZES}
+
 {hic_pair('Why the names overlap',
   img_tag(page_lead('jericho'), cls='framed hic-photo', alt='Jericho, a blue merle parti Munchkin Bernedoodle puppy', sizes=PHOTO_WIDE),
   '<p>None of these names has an official standard. The American Kennel Club registers purebred breeds, and the Bernedoodle is not one of them, so there is no registry that defines how big a Mini or a Micro has to be. Each breeder uses the words in their own way.</p><p>What is standardized is the breeds behind them. When you compare small Bernedoodles, the parent dogs\' own sizes tell you far more than the label does, which is why it is worth asking any breeder for the parents\' weights.</p>',
@@ -3534,16 +3658,19 @@ def build_pages():
 <section class="band-forest"><div class="wrap">
   <p class="eyebrow center">The parent breeds</p>
   <h2 class="center">The sizes that are standardized</h2>
-  <p class="lede center" style="max-width:58ch;margin:.5rem auto 2rem">The American Kennel
+  <p class="lede center" style="max-width:58ch;margin:.5rem auto 0">The American Kennel
     Club's figures for the breeds that small Bernedoodles are made from.</p>
-  <div class="tri">
-    <div><h3>Toy Poodle</h3><p>10 inches or under at the shoulder, and 4 to 6 lbs.</p></div>
-    <div><h3>Miniature Poodle</h3><p>Over 10 and up to 15 inches, and 10 to 15 lbs.</p></div>
-    <div><h3>Cavalier King Charles Spaniel</h3><p>12 to 13 inches, and 13 to 18 lbs.</p></div>
-  </div>
-  <p class="center" style="max-width:62ch;margin:2rem auto 0">For scale, a Bernese Mountain
-    Dog stands 23 to 27.5 inches and weighs 70 to 115 lbs, which is why every small
-    Bernedoodle needs a much smaller breed in the mix.</p>
+  <div class="cmp-wrap"><table class="cmp">
+    <thead><tr><th scope="col">Breed</th><th scope="col">Height at the shoulder</th><th scope="col">Weight</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Toy Poodle</th><td>10 inches or under</td><td>4 to 6 lbs</td></tr>
+      <tr><th scope="row">Miniature Poodle</th><td>Over 10 and up to 15 inches</td><td>10 to 15 lbs</td></tr>
+      <tr><th scope="row">Cavalier King Charles Spaniel</th><td>12 to 13 inches</td><td>13 to 18 lbs</td></tr>
+      <tr><th scope="row">Bernese Mountain Dog</th><td>23 to 27.5 inches</td><td>70 to 115 lbs</td></tr>
+    </tbody>
+  </table></div>
+  <p class="center" style="max-width:62ch;margin:2rem auto 0">The Bernese is why every
+    small Bernedoodle needs a much smaller breed in the mix.</p>
 </div></section>
 
 {hic_pair('Choosing between them',
@@ -3551,10 +3678,19 @@ def build_pages():
   '<p>If size matters most, look at the parents rather than the name. Our <a href="munchkin-bernedoodle-size.html">size guide</a> shows how we estimate this litter\'s adult weight from theirs.</p><p>If temperament matters most, the Cavalier is the difference a Munchkin brings. Its breed standard describes a friendly, non-aggressive dog with no tendency toward nervousness or shyness. More on that is in our page on <a href="bernedoodle-lifespan-temperament.html#temperament">temperament</a>.</p><p>In the Bernedoodle world, Munchkin describes small overall size, not a separate breed.</p>',
   band='band-raise')}
 
+<section><div class="wrap">
+  <p class="eyebrow center">Common questions</p>
+  <h2 class="center">Mini and Munchkin size questions</h2>
+  <div class="faq" style="margin-top:2rem">
+{VS_FAQ_HTML}
+  </div>
+</div></section>
+
 {sibling_links('munchkin-vs-mini-bernedoodle.html')}
 
 {closing_band('Meet the Munchkins in our current litter.', ('puppies.html', 'See available puppies'), ('waitlist.html', 'Join the waitlist'))}""",
-      og_image="img/dogs/troy-01.jpg")
+      og_image="img/dogs/troy-01.jpg",
+      extra_head=f'<script type="application/ld+json">{VS_FAQ_LD}</script>\n')
 
     # ---- Munchkin Bernedoodle price ------------------------------------------------------
     # Every figure from the constants, every term in the site's published wording, shown as
@@ -3972,6 +4108,39 @@ def build_pages():
 {closing_band('See every puppy in the litter, with their colors.', ('puppies.html', 'See available puppies'), ('waitlist.html', 'Join the waitlist'))}""",
       og_image=f"img/puppies/{M_LITTER['photo']}.jpg")
 
+    # The buying step near the top of the breed guide (2026-11-23 search review). The guide
+    # carries most of the site's search impressions, and the page-one results for the breed
+    # name show puppies and prices up front. Cards and prices are derived, never written.
+    # Past the go-home date the puppies are ready now, and a date in the past reads stale.
+    # Settled at build time, and the editor rebuilds the site on every publish.
+    import datetime
+    GUIDE_HOME = ("ready to go home now" if M_LITTER["home"] <= datetime.date.today().isoformat()
+                  else f"can go home as soon as {M_HOME}")
+    guide_open_cards = "\n".join(card(s_, n_, x_, c_, M_PRICE, "Munchkin Bernedoodle")
+                                  for s_, n_, x_, c_, _ in M_OPEN)
+    GUIDE_BUY = (f"""<section class="band-pink" id="available"><div class="wrap">
+  <div class="section-head">
+    <div>
+      <p class="eyebrow">{AVAIL_EYEBROW}</p>
+      <h2 style="margin:0">Munchkin Bernedoodle puppies you can bring home</h2>
+      <p class="fine" style="margin:.35rem 0 0">{n_word(len(M_OPEN))} {'puppy is' if len(M_OPEN) == 1 else 'puppies are'} still looking for a family. Born {M_BORN}, and {GUIDE_HOME}.</p>
+    </div>
+    <div class="btn-row">
+      <a class="btn btn-primary" href="apply.html">Apply for a puppy</a>
+      <a class="btn btn-ghost" href="waitlist.html">Join the waitlist</a>
+    </div>
+  </div>
+  <div class="pgrid cols-4" style="margin-top:1.5rem">{guide_open_cards}</div>
+  <ul class="facts guide-price">
+        {PRICE_FACTS}
+  </ul>
+  <p class="fine"><a href="munchkin-bernedoodle-price.html">What the price covers</a> and <a href="puppies.html">the whole litter</a>.</p>
+</div></section>""" if M_OPEN else """<section class="band-pink" id="available"><div class="wrap center">
+  <p class="eyebrow">The next litter</p>
+  <h2>Every puppy in our current litter has found a family</h2>
+  <p class="lede" style="max-width:60ch;margin:0 auto">Waitlist families hear about the next litter first, in the order they joined.</p>
+  <div class="btn-row" style="justify-content:center;margin-top:1.25rem"><a class="btn btn-primary" href="waitlist.html">Join the waitlist</a></div>
+</div></section>""")
     page("what-is-a-munchkin-bernedoodle.html", f"What Is a Munchkin Bernedoodle? | {BRAND}",
       "A plain-language guide to the Munchkin Bernedoodle: the cross, the size, the coat, and the temperament, from a family that breeds them.",
       f"""<section><div class="wrap">
@@ -3990,7 +4159,9 @@ def build_pages():
   </div>
 </div></section>
 
-<section class="band-raise"><div class="wrap">
+{GUIDE_BUY}
+
+<section><div class="wrap">
   <div class="grid-2 narrow-right hic hic-flip">
     <div class="col-title hic-head"><h2>Where the small size comes from</h2></div>
     {img_tag('troy-01', folder='dogs', cls='framed hic-photo', alt='Troy, our 22 lb Mini Multi Gen Bernedoodle dam', sizes=PHOTO_WIDE)}
@@ -4010,7 +4181,7 @@ def build_pages():
   </div>
 </div></section>
 
-<section><div class="wrap">
+<section class="band-raise"><div class="wrap">
   <h2 class="center">The three breeds behind the cross</h2>
   <div class="grid-3" style="margin-top:2rem">
     <article class="packet">{img_tag('troy-01', folder='dogs', alt='A Mini Multi Gen Bernedoodle', sizes='(max-width:600px) 94vw, (max-width:960px) 46vw, 31vw')}
@@ -4412,6 +4583,13 @@ def build_pages():
         f'{sx.lower()}, {cl.lower()}</option>'
         for sl, nm, sx, cl, _ in list(MUNCHKINS) + D_LIST if sl not in SPOKEN_FOR)
 
+    # How the family found us (2026-11-23 search review): every application so far arrived
+    # as a direct visit, so no channel could be credited. Required, sent to Hope with the
+    # rest of the application, and passed to GA4 as heard_about on generate_lead.
+    HEARD_OPTIONS = "\n".join(f"      <option>{o}</option>" for o in (
+        "Google search", "Google Maps or our Google listing", "Facebook or Instagram",
+        "ChatGPT or another AI assistant", "Puppy Connection", "Lancaster Puppies",
+        FF_NAME, "A friend or family member", "Other"))
     page("apply.html", f"Puppy Application | {BRAND}",
       f"A short application comes before a deposit. Tell us about your home and "
       f"acknowledge the terms, and we will be in touch.",
@@ -4475,6 +4653,11 @@ def build_pages():
     <select id="apickup" name="pickup">
       <option>Yes, we will come to you</option>
       <option>We would need help with travel</option>
+    </select></div>
+  <div class="field"><label for="aheard">How did you hear about us?</label>
+    <select id="aheard" name="heard_about" required>
+      <option value="">Choose one</option>
+{HEARD_OPTIONS}
     </select></div>
   <div class="field"><label for="anote">Anything you would like us to know?</label>
     <textarea id="anote" name="message" rows="3"></textarea></div>
@@ -5227,7 +5410,7 @@ def build_assets():
     og.paste(lr, ((1200 - lw)//2, (630 - lh)//2), lr)
     og.save("img/og-card.png", "PNG")
 
-REDIRECTS_MARK = "# ---- retired puppy pages, written by scaffold.py from data/ (do not edit below)"
+REDIRECTS_MARK = "# ---- written by scaffold.py: retired puppy pages and old .html addresses (do not edit below)"
 
 def build_retired():
     """A past litter's puppy pages 301 to /puppies, and their files leave the site.
@@ -5242,6 +5425,14 @@ def build_retired():
         lines += [f"/puppy-{slug}      /puppies  301", f"/puppy-{slug}.html /puppies  301"]
         if os.path.exists(f"puppy-{slug}.html"):
             os.remove(f"puppy-{slug}.html")
+    # Every generated page answers at its clean path, and its old .html address 301s there
+    # (2026-11-23). Without these lines the assets layer's html_handling answers /page.html
+    # with a temporary 307, which tells search engines the old address may come back.
+    lines.append("# old .html addresses of the live pages")
+    for p in sorted(GENERATED):
+        if p == "404.html":
+            continue
+        lines.append(f"/{p} /{pretty_path(p)}  301")
     body = head + ("\n" + REDIRECTS_MARK + "\n" + "\n".join(lines) + "\n" if lines else "")
     with open("_redirects", "w", encoding="utf-8", newline="\n") as fh:
         fh.write(body)
@@ -5282,10 +5473,47 @@ def build_meta():
     # cannot be in the list, which is a rule that does not need maintaining.
     skip = ("404.html", "sign.html", "guarantee-links.html", "thanks.html")
     pages = [p for p in sorted(GENERATED) if p not in skip]
-    urls = "\n".join(f"  <url><loc>{BASE}/{pretty_path(p)}</loc></url>" for p in pages)
+    urls = "\n".join(
+        f"  <url><loc>{BASE}/{pretty_path(p)}</loc>"
+        + "".join(f"\n    <image:image><image:loc>{BASE}/{u}</image:loc></image:image>"
+                  for u in page_images(p))
+        + ("\n  " if page_images(p) else "") + "</url>"
+        for p in pages)
     open("sitemap.xml", "w", encoding="utf-8").write(
         f'<?xml version="1.0" encoding="UTF-8"?>\n'
-        f'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n{urls}\n</urlset>\n')
+        f'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"\n'
+        f'        xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n{urls}\n</urlset>\n')
+
+_PAGE_IMAGES = {}
+def page_images(path):
+    """The photographs a generated page shows, as the largest candidate of each srcset.
+
+    Read from the page as written, so the sitemap lists exactly what the page carries, in
+    the order it appears. A <source> counts too, because desktop_only_img() puts its only
+    srcset there. Brand marks and video posters are left out, the ?v= cache key is dropped
+    so the entry stays stable across rebuilds, and each photograph is listed once per page.
+    """
+    if path in _PAGE_IMAGES:
+        return _PAGE_IMAGES[path]
+    html_text = open(path, encoding="utf-8").read()
+    out = []
+    for srcset in re.findall(r'<(?:img|source)\b[^>]*\bsrcset="([^"]+)"', html_text):
+        best, best_w = None, -1
+        for cand in srcset.split(","):
+            bits = cand.strip().split()
+            if len(bits) == 2 and bits[1].endswith("w") and bits[1][:-1].isdigit():
+                if int(bits[1][:-1]) > best_w:
+                    best, best_w = bits[0], int(bits[1][:-1])
+        if not best:
+            continue
+        url = best.split("?")[0]
+        if url.startswith(("img/brand/", "img/video/")):
+            continue
+        stem = re.sub(r"-\d+\.(webp|jpg|png)$", "", url.rsplit("/", 1)[-1])
+        if stem not in {re.sub(r"-\d+\.(webp|jpg|png)$", "", u.rsplit("/", 1)[-1]) for u in out}:
+            out.append(url)
+    _PAGE_IMAGES[path] = out
+    return out
 
 if __name__ == "__main__":
     build_assets()
