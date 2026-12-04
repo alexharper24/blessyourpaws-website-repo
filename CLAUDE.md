@@ -30,8 +30,8 @@ the parents' weights. SUPERSEDED twice: 15–20 lbs on 2026-08-23, then **15 to 
 2026-09-23**, held in `M_SIZE`. No confirmation chip; the figure is settled. Faith element is
 ON HOLD pending the questionnaire; do not add or rule out.
 
-A **Maltipoo** line is roughly 18 months out and is deliberately NOT in the launch
-build. Build the breed-page pattern so it drops in as content, not a redesign.
+A **Havapoo** line is due in the third quarter of 2027 and is deliberately NOT in the launch
+build. It replaces the Maltipoo line planned at launch (Alex, 2026-12-04). Build the breed-page pattern so it drops in as content, not a redesign.
 
 ## Design tokens — sampled from the client's five swatches, not from labels
 

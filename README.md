@@ -253,7 +253,7 @@ seed-packet cards with arch-top photos, unhurried vintage serifs.
 |---|---|---|
 | Munchkin Bernedoodle (Mini Multi Gen Bernedoodle × Cavalier King Charles Spaniel) | Hope | Born 22 Jul 2026. 8 whelped, 1 sold off the waitlist, **7 available**. Home 16 Sep 2026 |
 | Doberman Pinscher | Joy (co-owned with Amber) | 3 available: Elowen, Malcolm, Griffin |
-| Maltipoo | TBC | ~18 months out. **Deliberately not in the launch build** |
+| Havapoo | TBC | Due Q3 2027, replacing the Maltipoo line planned at launch (Alex, 2026-12-04). **Not in the launch build** |
 
 ## Planned pages
 
@@ -286,15 +286,17 @@ Before committing: `python check_site.py blessyourpaws-website-repo` from the
 - **Nothing carries over from Kingdom Family Companions except facts about the dogs.**
   Full boundary list in [`CLAUDE.md`](CLAUDE.md). KFC is Amber's site.
 - **No home address anywhere.** Service area only.
-- **Maltipoos excluded at launch** even though the client mentioned the line, because
-  it is ~18 months out. The breed-page pattern makes adding it a content task.
+- **The third line was excluded at launch** because it was ~18 months out. It was a Maltipoo
+  line then and is a Havapoo line now, due Q3 2027 (Alex, 2026-12-04). The breed-page pattern
+  makes adding it a content task.
 
 ## Pending (the project tracker — keep current)
 
 ### Blocking the build
 
 - [x] **Quote tentatively accepted 2026-08-22. Phase 1 build started.** Phased plan:
-      $1,500 site now, $1,500 admin later, $500 Maltipoo line later.
+      $1,500 site now, $1,500 admin later, $500 third line later (Maltipoo at quote time, now
+      the Havapoo line, Alex 2026-12-04).
 - [ ] Confirm the five swatches in `img/brand/` are the final brand palette and not
       just inspiration.
 - [x] **RESOLVED: logo package supplied and in use**, navy recoloured to forest per Alex.
