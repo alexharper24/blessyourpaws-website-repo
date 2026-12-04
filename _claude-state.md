@@ -2,7 +2,7 @@
 name: blessyourpaws-website-repo
 description: Project state for Bless Your Paws Puppies, read first every session
 kind: breeder-site
-updated: 2026-11-23
+updated: 2026-12-03
 seo_run: {date: 2026-11-03, mode: plan, proposal: "C:\\Git_Repos\\hs-seo-data\\blessyourpaws\\2026-11-03\\proposal.md", held_back: [g1-money-searches, g1-competitors]}
 gate: G5
 review_url: ""
@@ -19,6 +19,7 @@ context:
     - {value: "Munchkin Bernedoodle puppies, one litter on the site (8 puppies: 5 available, 3 adopted in data/puppies.json on 2026-11-03)", source: published}
     - {value: "Doberman Pinscher line switched off on the site since 2026-08-23, may return", source: confirmed}
     - {value: "a Maltipoo line planned for later, not on the site", source: confirmed}
+    - {value: "a Havapoo line to be added in the third quarter of 2027 (Alex, 2026-12-03), not on the site yet", source: confirmed}
   conversion:
     - {value: "puppy application form (apply), waitlist form, inquiry form", source: published}
     - {value: "phone call or text to the number above", source: published}
@@ -31,7 +32,7 @@ context:
     - {fact: "one review published on the site, from a buyer who reserved a puppy from this litter", source: published}
 open:
   # G1 Discovery, still owed by a live site (added by the seo-run of 2026-11-03)
-  - {id: g1-business, gate: G1, blocked_on: alex, item: "Business model and audiences unanswered: litters per year and the next due date, whether the Doberman and Maltipoo lines belong to this site, which buyers (local or the 26 delivery states), what a good year looks like, which contact counts as the win, and what sets Hope and Joy apart. Questions in the 2026-11-03 proposal"}
+  - {id: g1-business, gate: G1, blocked_on: alex, item: "Business model and audiences unanswered: litters per year and the next due date, whether the Doberman and Maltipoo lines belong to this site (the Havapoo line, due Q3 2027, is confirmed for this site), which buyers (local or the 26 delivery states), what a good year looks like, which contact counts as the win, and what sets Hope and Joy apart. Questions in the 2026-11-03 proposal"}
   - {id: g1-sales-by-entity, gate: G1, blocked_on: client, item: "How each adopted or reserved family first found the business, and which puppies went first. Questions in the 2026-11-03 proposal"}
   - {id: g1-money-searches, gate: G1, blocked_on: alex, item: "HELD BACK until a keyword source is chosen (free Ahrefs Webmaster Tools cannot do it) and g1-business is answered"}
   - {id: g1-competitors, gate: G1, blocked_on: alex, item: "HELD BACK until g1-business is answered, because the competitor set depends on which lines and buyers the site is for"}
@@ -59,7 +60,8 @@ open:
   - {id: g5-agreement-cash, gate: G5, blocked_on: alex, item: "The purchase agreement page contradicts itself: its summary says the $2,000 price applies where the balance is paid in cash, its terms say the deposit and balance must both be cash. Legal copy, so not edited"}
   - {id: owner-editor, gate: G5, blocked_on: alex, item: "BUILT AND DEPLOYED 2026-10-16 at admin.blessyourpawspuppies.com (spec docs/owner-editor-spec.md, log docs/editor-build.md, guide docs/editor-guide.md). Waiting on Alex: GITHUB_TOKEN secret, one sign-in and test publish, then invite Hope and Joy. From the first publish the database owns data/puppies, litters, adults and reviews"}
   - {id: remote-signing, gate: G5, blocked_on: client, item: "Remote health guarantee signing built 2026-10-15 (sign.html, guarantee-links.html, PDF via self-hosted jsPDF). Waiting on Hope to confirm the site wording matches her paper guarantee, the new agreement sentence and the disclosure field, then a real test signing. The public guarantee page still describes itself as a summary of the signed copy"}
-  - {id: g5-monthly, gate: G5, blocked_on: alex, item: "Monthly Search Console and profile check not running, and no content cluster in progress"}
+  - {id: g5-monthly, gate: G5, blocked_on: alex, item: "Monthly Search Console and profile check not running, and no content cluster in progress. A check ran 2026-12-03 (hs-seo-data/blessyourpaws/2026-12-03/summary.md) but no schedule exists yet"}
+  - {id: g5-havapoo-page, gate: G5, blocked_on: alex, item: "Havapoo line due Q3 2027. A Havapoo guide and waitlist page should be live about three months before the first litter, so Google has found it by then. Needs search volumes for the Havapoo terms and whether it replaces the Maltipoo line"}
   - {id: g5-ai-check, proposal: P12, gate: G5, blocked_on: alex, item: "AI visibility check never run. Ask the buying questions in ChatGPT, Perplexity and Gemini and record who gets named"}
   # Breeder-specific, from the lifecycle business-type table
   - {id: breeder-puppy-301, gate: G5, blocked_on: claude, item: "Retire the litter when every puppy is adopted: 301 each puppy-<slug> to /puppies in _redirects, remove the eight pages and their sitemap entries, and leave the photographs in the gallery. Not due until the last puppy is spoken for, and the per-puppy Adopted state already works. The colors page needs no edit at retirement, since its examples come from MUNCHKINS"}
