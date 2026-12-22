@@ -15,7 +15,7 @@ import functools, glob, hashlib, json, os, re
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 os.chdir(ROOT)
 
-V = 196
+V = 197
 # The live host. GitHub Pages was disabled on 2026-08-26 and BASE was left pointing at it,
 # which 404'd every canonical, the whole sitemap, the share links and og:image: a texted
 # link showed no card at all and the messaging app scraped a transparent logo instead.
@@ -289,6 +289,25 @@ CASH_DISCOUNT = M_PRICE - M_PRICE_CASH
 M_PRICE_CASH_TAXED = _M["cash_taxed"]
 # What a full payment charges: the list price with tax.
 M_PRICE_TAXED = _M["taxed"]
+
+# What the pages say the price is (Alex, 2026-12-22). Hope can lower one puppy's price in the
+# editor, and the pages used to go on quoting the litter's price beside it, the application
+# and the agreement included. So every page that states a price reads the puppies still for
+# sale: one figure when they agree, "$1,552 to $2,060" when they differ, and the litter's
+# price once none is left. Use these strings in copy, never M_PRICE or M_PRICE_CASH.
+SALE_MONEY = [puppy_money(m[0]) for m in MUNCHKINS if m[0] not in SPOKEN_FOR] or [_M]
+def _span(values, cents=False):
+    lo, hi = min(values), max(values)
+    show = (lambda v: f"${v:,.2f}") if cents else (lambda v: f"${v:,}")
+    return show(lo) if lo == hi else f"{show(lo)} to {show(hi)}"
+PRICE_TXT = _span([m["price"] for m in SALE_MONEY])
+CASH_TXT = _span([m["cash"] for m in SALE_MONEY])
+PRICE_TAXED_TXT = _span([m["taxed"] for m in SALE_MONEY], cents=True)
+CASH_TAXED_TXT = _span([m["cash_taxed"] for m in SALE_MONEY], cents=True)
+CASH_OFF_TXT = _span([m["price"] - m["cash"] for m in SALE_MONEY])
+# Said only when the prices differ, so a range never leaves a family guessing which is theirs.
+PRICE_WHICH = ("" if len({(m["price"], m["cash"]) for m in SALE_MONEY}) == 1
+               else " Each puppy&rsquo;s price is on that puppy&rsquo;s own page.")
 M_BORN, M_HOME = _fmt_date(M_LITTER["born"]), _fmt_date(M_LITTER["home"])
 
 # Once a litter's go-home date has passed, a date in the past reads stale, so the
@@ -353,9 +372,9 @@ SIZE_NOTE = size_note(M_LITTER)
 
 # The price lines the puppies page lists, shared so the breed guide quotes them word for
 # word rather than restating the prices in its own phrasing (2026-11-23 search review).
-PRICE_FACTS = f"""<li><span class="k">Adoption fee</span><span class="v">${M_PRICE:,}</span></li>
+PRICE_FACTS = f"""<li><span class="k">Adoption fee</span><span class="v">{PRICE_TXT}</span></li>
         <li><span class="k">Deposit to reserve</span><span class="v">${DEPOSIT}</span></li>
-        <li><span class="k">Cash adoption fee</span><span class="v">${M_PRICE_CASH:,}</span></li>
+        <li><span class="k">Cash adoption fee</span><span class="v">{CASH_TXT}</span></li>
         <li><span class="k">Sales tax</span><span class="v">{IN_TAX_PCT}, added to the total</span></li>"""
 
 # Puppies still for sale, in data order. Derived, so the guide and the puppies page lose a
@@ -741,6 +760,8 @@ section{padding:clamp(2.5rem,4vw,4rem) 0}
 .band-pink{background:var(--pink-pale)}
 /* No shade of sage reaches 4.5:1 on pale pink without turning gray; forest is 7.91. */
 .band-pink .eyebrow{color:var(--forest)}
+/* sage-deep is 3.43:1 on the pale pink, under the 4.5 floor; forest is 7.91 (2026-12-22) */
+.band-pink .fine,.band-pink .facts .k{color:var(--forest)}
 /* a coloured band whose height is set by a tall photo reads as a big slab. this
    trims the vertical padding so the colour hugs the content. */
 section.band-tight{padding-top:clamp(1.5rem,2.5vw,2.25rem);
@@ -1646,10 +1667,21 @@ JS = """// Bless Your Paws Puppies - v2
       return;
     }
     var i = 0;
+    // photos after the first arrive with data-srcset only; this is what fetches one
+    function load(s){
+      if (!s || !s.hasAttribute('data-src')) return;
+      s.srcset = s.getAttribute('data-srcset') || '';
+      s.src = s.getAttribute('data-src');
+      s.removeAttribute('data-srcset'); s.removeAttribute('data-src');
+    }
+    // the next photo is ready before the crossfade, but never competes with the page itself
+    function ahead(){ if (document.readyState === 'complete') load(slides[(i + 1) % slides.length]); }
+    window.addEventListener('load', ahead);
     function show(n){
       slides = [].slice.call(car.querySelectorAll(SLIDE));
       var was = slides[i];
       i = (n + slides.length) % slides.length;
+      load(slides[i]); ahead();
       if (was && was !== slides[i] && was.tagName === 'VIDEO') was.pause();
       car.classList.toggle('on-video', slides[i].tagName === 'VIDEO');
       slides.forEach(function(s,k){
@@ -3159,7 +3191,7 @@ def build_pages():
 
   <div class="section-head" style="margin-top:2.5rem">
     <div>
-      <h2 style="margin:0">Munchkin Bernedoodles &middot; ${M_PRICE:,}</h2>
+      <h2 style="margin:0">Munchkin Bernedoodles &middot; {PRICE_TXT}</h2>
       <p class="fine" style="margin:.35rem 0 0">Born {M_BORN}. Can go home as soon as {M_HOME}.
         {SIZE_NOTE}</p>
     </div>
@@ -3195,7 +3227,7 @@ def build_pages():
         PUPPIES_TITLE = f"Munchkin Bernedoodles for Sale in Indiana | {BRAND}"
         PUPPIES_DESC  = (f"Munchkin Bernedoodle puppies for sale in Indiana, from "
                          f"{M_LITTER['parents_short']}. Born {M_BORN}. "
-                         f"${M_PRICE:,}, ${DEPOSIT} deposit.")
+                         f"{PRICE_TXT}, ${DEPOSIT} deposit.")
         PUPPIES_INTRO = f'''  <div class="grid-2 narrow-left hic">
     <div class="col-title hic-head">
       <p class="eyebrow">{'Hope&rsquo;s litter' if SHOW_DOBERMANS else AVAIL_EYEBROW}</p>
@@ -3274,7 +3306,7 @@ def build_pages():
         # this site as its website. Several unrelated businesses share the name, so the
         # link is what tells Google which one this is.
         "sameAs": [GBP_URL],
-        "priceRange": f"${M_PRICE:,}",
+        "priceRange": f"{PRICE_TXT}",
         "logo": BASE + "/img/brand/logo-horizontal-forest.png",
         "url": BASE + "/", "image": BASE + "/img/og-card.png"})
 
@@ -3376,7 +3408,7 @@ def build_pages():
 
     if SHOW_DOBERMANS:
       page("munchkin-bernedoodles.html", "Munchkin Bernedoodle Puppies for Sale | Bless Your Paws Puppies",
-      f"Munchkin Bernedoodle puppies from a Mini Multi Gen Bernedoodle dam and an AKC Cavalier sire. Born {M_BORN}, going home from {M_HOME}. ${M_PRICE:,} with a ${DEPOSIT} deposit.",
+      f"Munchkin Bernedoodle puppies from a Mini Multi Gen Bernedoodle dam and an AKC Cavalier sire. Born {M_BORN}, going home from {M_HOME}. {PRICE_TXT} with a ${DEPOSIT} deposit.",
       f"""<section><div class="wrap">
   <div class="grid-2 narrow-left">
     <div>
@@ -3388,9 +3420,9 @@ def build_pages():
         Bernedoodle, and our AKC-registered Cavalier King Charles Spaniel sire. Born
         {M_BORN}. Each card below says whether that puppy is still available.</p>
       <ul class="facts">
-        <li><span class="k">Adoption fee</span><span class="v">${M_PRICE:,}</span></li>
+        <li><span class="k">Adoption fee</span><span class="v">{PRICE_TXT}</span></li>
         <li><span class="k">Deposit to reserve</span><span class="v">${DEPOSIT}</span></li>
-        <li><span class="k">Cash adoption fee</span><span class="v">${M_PRICE_CASH:,}</span></li>
+        <li><span class="k">Cash adoption fee</span><span class="v">{CASH_TXT}</span></li>
         <li><span class="k">Sales tax</span><span class="v">{IN_TAX_PCT}, added to the total</span></li>
         <li><span class="k">Born</span><span class="v">{M_BORN}</span></li>
         <li><span class="k">Can go home</span><span class="v">{M_HOME_V}</span></li>
@@ -3460,7 +3492,7 @@ def build_pages():
       ("How big does a Munchkin Bernedoodle get?",
        f"Most mature between 10 and 25 lbs and stand roughly 12 to 15 inches at the shoulder. <a href=\"puppies.html\">Our current litter</a> is expected at {M_SIZE} full grown. Size varies puppy to puppy, so ask us about the one you love."),
       ("How much does a Munchkin Bernedoodle cost?",
-       f"Ours are ${M_PRICE:,}, or ${M_PRICE_CASH:,} when the deposit and the balance are both paid in cash, with {IN_TAX_PCT} Indiana sales tax added. A ${DEPOSIT} deposit reserves your puppy. <a href=\"munchkin-bernedoodle-price.html\">What the price covers</a> is on our price page."),
+       f"Ours are {PRICE_TXT}, or {CASH_TXT} when the deposit and the balance are both paid in cash, with {IN_TAX_PCT} Indiana sales tax added. A ${DEPOSIT} deposit reserves your puppy.{PRICE_WHICH} <a href=\"munchkin-bernedoodle-price.html\">What the price covers</a> is on our price page."),
       ("Is a Munchkin Bernedoodle a real breed?",
        "It is a cross rather than a registered breed. The American Kennel Club does not register Bernedoodles of any size, and in the Bernedoodle world Munchkin describes small overall size. Ours are a Mini Multi Gen Bernedoodle crossed with a Cavalier King Charles Spaniel."),
       ("When is a Munchkin Bernedoodle full grown?",
@@ -3711,8 +3743,8 @@ def build_pages():
         else '        <li>%s</li>' % k for k in M_KIT)
     page("munchkin-bernedoodle-price.html",
       f"Munchkin Bernedoodle Price and Cost | {BRAND}",
-      f"What a Munchkin Bernedoodle from us costs: the ${M_PRICE:,} adoption fee, the "
-      f"${M_PRICE_CASH:,} cash price, the ${DEPOSIT} deposit, and what comes home with it.",
+      f"What a Munchkin Bernedoodle from us costs: the {PRICE_TXT} adoption fee, the "
+      f"{CASH_TXT} cash price, the ${DEPOSIT} deposit, and what comes home with it.",
       f"""<section><div class="wrap">
   <div class="grid-2 narrow-left hic">
     <div class="col-title hic-head">
@@ -3722,20 +3754,20 @@ def build_pages():
     {img_tag(page_lead('jericho'), cls='framed hic-photo', alt='Jericho, a blue merle parti Munchkin Bernedoodle puppy', lazy=False, priority=True, sizes=PHOTO_WIDE)}
     <div class="hic-copy">
       <p class="lede">A Munchkin Bernedoodle from our litter has an adoption fee of
-        ${M_PRICE:,}. Here is exactly what that covers, how the deposit and the cash price
+        {PRICE_TXT}. Here is exactly what that covers, how the deposit and the cash price
         work, and what else to plan for once your puppy is home.</p>
       <ul class="facts">
-        <li><span class="k">Adoption fee</span><span class="v">${M_PRICE:,}</span></li>
+        <li><span class="k">Adoption fee</span><span class="v">{PRICE_TXT}</span></li>
         <li><span class="k">Indiana sales tax</span><span class="v">{IN_TAX_PCT}, added to the total</span></li>
-        <li><span class="k">Paid in full by card</span><span class="v">${M_PRICE_TAXED:,.2f} with tax</span></li>
-        <li><span class="k">Cash adoption fee</span><span class="v">${M_PRICE_CASH:,}</span></li>
-        <li><span class="k">Paid in full in cash</span><span class="v">${M_PRICE_CASH_TAXED:,.2f} with tax</span></li>
+        <li><span class="k">Paid in full by card</span><span class="v">{PRICE_TAXED_TXT} with tax</span></li>
+        <li><span class="k">Cash adoption fee</span><span class="v">{CASH_TXT}</span></li>
+        <li><span class="k">Paid in full in cash</span><span class="v">{CASH_TAXED_TXT} with tax</span></li>
         <li><span class="k">Deposit to reserve</span><span class="v">${DEPOSIT}</span></li>
         <li><span class="k">Balance due</span><span class="v">Before or at pickup</span></li>
         <li><span class="k">We accept</span><span class="v">Card or cash, not checks</span></li>
       </ul>
-      <p class="fine">The ${M_PRICE_CASH:,} cash fee applies only when the deposit and the
-        balance are both paid in cash.</p>
+      <p class="fine">The {CASH_TXT} cash fee applies only when the deposit and the
+        balance are both paid in cash.{PRICE_WHICH}</p>
     </div>
   </div>
 </div></section>
@@ -4520,8 +4552,8 @@ def build_pages():
   <div class="hic-copy">
     <p><strong>How do payments work?</strong> The ${DEPOSIT} deposit reserves your puppy
       online and comes off the balance. The balance is due before or at pickup. The price
-      is ${M_PRICE:,} plus sales tax, or ${M_PRICE_CASH:,} plus sales tax if you pay the whole
-      amount in cash, deposit included, which takes ${CASH_DISCOUNT} off the fee. We take card or cash, not
+      is {PRICE_TXT} plus sales tax, or {CASH_TXT} plus sales tax if you pay the whole
+      amount in cash, deposit included, which takes {CASH_OFF_TXT} off the fee.{PRICE_WHICH} We take card or cash, not
       checks. <a href="munchkin-bernedoodle-price.html">See the full price breakdown</a>.</p>
     <p><strong>Can we visit first?</strong> Yes, and we encourage it. Video calls work
       well for families further away.</p>
@@ -4675,9 +4707,9 @@ def build_pages():
       <span>I understand the ${DEPOSIT} deposit is <strong>non-refundable</strong>. If I
       change my mind about which puppy, it can be moved to another available puppy.</span></label>
     <label class="ack"><input type="checkbox" name="ack_price" value="yes" required>
-      <span>I understand the adoption fee is ${M_PRICE:,}, that <strong>{IN_TAX_PCT} Indiana
-      sales tax is added</strong>, and that the ${M_PRICE_CASH:,} cash fee applies only when
-      the deposit and the balance are both paid in cash.</span></label>
+      <span>I understand the adoption fee is {PRICE_TXT}, that <strong>{IN_TAX_PCT} Indiana
+      sales tax is added</strong>, and that the {CASH_TXT} cash fee applies only when
+      the deposit and the balance are both paid in cash.{PRICE_WHICH}</span></label>
     <label class="ack"><input type="checkbox" name="ack_home" value="yes" required>
       <span>I understand puppies go home at <strong>eight weeks or after</strong>, and that
       if a puppy is returned to us the purchase price is not refunded except where our
@@ -4983,7 +5015,7 @@ def build_pages():
     <li><strong>Your puppy.</strong> Name, sex, color, date of birth, microchip number,
       and both parents&rsquo; names.</li>
     <li><strong>The money.</strong> The adoption fee, {IN_TAX_PCT} Indiana sales tax, and
-      the full amount. The fee is ${M_PRICE:,}, or ${M_PRICE_CASH:,} where the balance is
+      the full amount. The fee is {PRICE_TXT}, or {CASH_TXT} where the balance is
       paid in cash. The ${DEPOSIT} deposit and the date it was paid, then the balance and
       the date it was paid.</li>
     <li><strong>Signatures.</strong> Yours and ours, each dated.</li>
@@ -4994,10 +5026,10 @@ def build_pages():
 
   <h2 class="h3">Terms</h2>
   <ul>
-    <li><strong>Price and deposit.</strong> The purchase price is ${M_PRICE:,}, or
-      ${M_PRICE_CASH:,} where the entire amount is paid in cash. The cash price needs both
+    <li><strong>Price and deposit.</strong> The purchase price is {PRICE_TXT}, or
+      {CASH_TXT} where the entire amount is paid in cash. The cash price needs both
       the deposit and the balance in cash: if any part of it is paid by card, the price is
-      ${M_PRICE:,}. Sales tax is added.
+      {PRICE_TXT}. Sales tax is added.{PRICE_WHICH}
       A ${DEPOSIT} deposit reserves the puppy and is applied to the balance. The balance
       is due before or at pickup. We accept card or cash, not checks.</li>
     <li><strong>Deposit terms.</strong> The deposit is transferable to another
@@ -5227,10 +5259,15 @@ def build_pages():
         vslide, vthumb = video_slide(slug, name)
         v0 = 1 if vslide else 0          # a video takes the first slot, ahead of the photos
         cnt = len(order) + v0
+        # Every slide sits stacked in the frame, so loading="lazy" never held one back: a phone
+        # fetched six 1000px photos at high priority before the first had painted. The rest
+        # carry data-srcset, and main.js loads each just before it is shown (2026-12-22).
+        def held(tag, wait):
+            return re.sub(r' (srcset|src)="', r' data-\1="', tag) if wait else tag
         slides = "\n".join(([vslide] if vslide else []) + [
-            "        " + img_tag(i, alt=f"{name}, photo {k+1}",
+            "        " + held(img_tag(i, alt=f"{name}, photo {k+1}",
                                  lazy=(k + v0 > 0), hidden=(k + v0 > 0), priority=(k + v0 == 0),
-                                 sizes=PUPPY_HERO_SIZES)
+                                 sizes=PUPPY_HERO_SIZES), k + v0 > 0)
             for k, i in enumerate(order)])
         thumbs = "\n".join(([vthumb] if vthumb else []) + [
             f'        <button aria-current="{"true" if k + v0 == 0 else "false"}" '

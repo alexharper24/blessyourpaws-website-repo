@@ -51,6 +51,10 @@ To price one puppy differently, open the puppy in **Puppies** and fill in both *
 puppy** and **Cash price for this puppy**, then save and publish. Clear both to go back to the
 litter's prices. The deposit is always the litter's.
 
+The rest of the site follows along when you publish. The price page, the breed guide, the
+application and the others show the price of the puppies still for sale, or a range such as
+$1,552 to $2,060 when they differ.
+
 ## To change the litter photo
 
 Open the litter in **Litters**, tap **Replace the photo**, describe the photo in a few words, tap
