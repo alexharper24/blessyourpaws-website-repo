@@ -15,7 +15,7 @@ import functools, glob, hashlib, json, os, re
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 os.chdir(ROOT)
 
-V = 197
+V = 198
 # The live host. GitHub Pages was disabled on 2026-08-26 and BASE was left pointing at it,
 # which 404'd every canonical, the whole sitemap, the share links and og:image: a texted
 # link showed no card at all and the messaging app scraped a transparent logo instead.
@@ -5265,7 +5265,9 @@ def build_pages():
         def held(tag, wait):
             return re.sub(r' (srcset|src)="', r' data-\1="', tag) if wait else tag
         slides = "\n".join(([vslide] if vslide else []) + [
-            "        " + held(img_tag(i, alt=f"{name}, photo {k+1}",
+            # is-on in the markup: without it the first photo stayed at opacity 0 until main.js
+            # ran, and a phone waited seconds to see a photo it already had (2026-12-22)
+            "        " + held(img_tag(i, alt=f"{name}, photo {k+1}", cls="is-on" if k + v0 == 0 else "",
                                  lazy=(k + v0 > 0), hidden=(k + v0 > 0), priority=(k + v0 == 0),
                                  sizes=PUPPY_HERO_SIZES), k + v0 > 0)
             for k, i in enumerate(order)])
