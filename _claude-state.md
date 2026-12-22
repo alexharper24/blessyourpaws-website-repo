@@ -2,7 +2,7 @@
 name: blessyourpaws-website-repo
 description: Project state for Bless Your Paws Puppies, read first every session
 kind: breeder-site
-updated: 2026-12-03
+updated: 2026-12-22
 seo_run: {date: 2026-11-03, mode: plan, proposal: "C:\\Git_Repos\\hs-seo-data\\blessyourpaws\\2026-11-03\\proposal.md", held_back: [g1-money-searches, g1-competitors]}
 gate: G5
 review_url: ""
@@ -64,6 +64,12 @@ open:
   - {id: g5-ai-check, proposal: P12, gate: G5, blocked_on: alex, item: "AI visibility check never run. Ask the buying questions in ChatGPT, Perplexity and Gemini and record who gets named"}
   # Breeder-specific, from the lifecycle business-type table
   - {id: breeder-puppy-301, gate: G5, blocked_on: claude, item: "Retire the litter when every puppy is adopted: 301 each puppy-<slug> to /puppies in _redirects, remove the eight pages and their sitemap entries, and leave the photographs in the gallery. Not due until the last puppy is spoken for, and the per-puppy Adopted state already works. The colors page needs no edit at retirement, since its examples come from MUNCHKINS"}
+  # Added by the 2026-12-22 review (hs-seo-data/blessyourpaws/2026-12-22/review.html)
+  - {id: g5-price-conflict, gate: G5, blocked_on: alex, item: "The two available puppies carry their own lower price since the 2026-12-16 publish, while every page that reads the litter price still shows the old one: /puppies (and its meta description), the breed guide, price page, /process, /apply and /purchase-agreement. Setting the litter price in the editor fixes all of them in one publish. Alex approves, because the application and agreement text follow it. Reset it when the next litter starts"}
+  - {id: g5-carousel-eager, gate: G5, blocked_on: alex, item: "Puppy pages request six 1000px carousel photos at high priority. Phone LCP on /puppy-caleb 5.0, 6.5 and 8.4 s over three Lighthouse runs. Load the first photo only and defer the rest"}
+  - {id: g5-pink-contrast, gate: G5, blocked_on: alex, item: "sage-deep text on the pale pink band of the breed guide measures 3.43:1 against 4.5. Fact labels and the fine print in the buying block added 2026-11-23"}
+  - {id: g5-no-contacts, gate: G5, blocked_on: alex, item: "GA4 recorded no generate_lead, contact, form_start or deposit_click from 2026-11-23 to 2026-12-21, with 65 people on /puppies and 3 on /apply. The submit code reads correct; one test application is still owed to prove delivery"}
+  - {id: g5-core-update-dec, gate: G5, blocked_on: claude, item: "munchkin bernedoodle slipped from 13.2 (November) to 19.4 (December 1 to 20) across the December 2 to 18 core update while the other three breeder sites held. Reread after 2027-01-05 before changing the guide"}
 closed:
   - {id: g5-heard-about-dimension, closed: 2026-11-23, evidence: "Event-scoped custom dimension Heard about us on parameter heard_about created in GA4 Admin for property 551863174, listed in Custom definitions with last changed Nov 23, 2026"}
   - {id: g5-go-home-date, closed: 2026-11-23, evidence: "Commit 73df5e6: Can go home reads Ready now on /puppies, /puppy-eden, /puppy-joshua and /puppy-caleb by live fetch, and adopted puppies keep September 16, 2026 (live /puppy-shiloh) because Ready now would read as an offer"}
