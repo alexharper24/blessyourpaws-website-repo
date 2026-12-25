@@ -56,7 +56,6 @@
     "page_photos": [
       "joshua-41",
       "joshua-37",
-      "joshua-38",
       "joshua-39",
       "joshua-40",
       "joshua-42",
@@ -64,7 +63,37 @@
       "joshua-44"
     ],
     "price": 1552,
-    "cash_price": 1500
+    "cash_price": 1500,
+    "focus": {
+      "joshua-41": [
+        22,
+        7
+      ],
+      "joshua-37": [
+        32,
+        4
+      ],
+      "joshua-39": [
+        19,
+        10
+      ],
+      "joshua-40": [
+        72,
+        15
+      ],
+      "joshua-42": [
+        58,
+        5
+      ],
+      "joshua-43": [
+        7,
+        9
+      ],
+      "joshua-44": [
+        30,
+        7
+      ]
+    }
   },
   {
     "slug": "eden",
@@ -291,7 +320,21 @@
       "caleb-40"
     ],
     "price": 1552,
-    "cash_price": 1500
+    "cash_price": 1500,
+    "focus": {
+      "caleb-36": [
+        46,
+        15
+      ],
+      "caleb-37": [
+        28,
+        17
+      ],
+      "caleb-40": [
+        26,
+        10
+      ]
+    }
   },
   {
     "slug": "shiloh",
