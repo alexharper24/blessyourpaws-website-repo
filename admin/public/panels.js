@@ -1,0 +1,519 @@
+// One function per panel. Each opens it, reads it back, and saves it.
+
+import {
+  $, $$, api, ask, box, cash, close, closeAll, day, dirty, drop, esc, fld, isOpen, onceId, open, opt, plural, post, saving, seg, tag, toast, todayHere, top, usd, values,
+} from './ui.js?v=4';
+import { photoBox, pic } from './photos.js?v=4';
+import {
+  adult, breedNames, breedOf, breedRec, docs, g, kids, litter, litters, load, next, pair, parents, puppy, review, nameOf,
+} from './state.js?v=4';
+import { breedNeeds, breedOfPair, factOf, goHome, isDate, litterClash, longDate, parentWaits, plainStory, plusDays, puppyWaits } from './rules.js?v=4';
+
+let render = () => {};
+export const onRender = (fn) => { render = fn; };
+
+const SEX = [['Boy', 'Boy'], ['Girl', 'Girl']];
+const STATUS = [['available', 'Available'], ['reserved', 'Reserved'], ['adopted', 'Adopted']];
+const foot = (left, right) => `<div class="row">${left}</div><div class="row">${right}</div>`;
+const cancel = '<button type="button" class="btn" data-close>Cancel</button>';
+const main = (t, a = 'save') => `<button type="button" class="btn p" data-do="${a}">${t}</button>`;
+const on = (el, a, fn) => $$(`[data-do="${a}"]`, el).forEach((b) => b.addEventListener('click', fn));
+const need = (cond, msg) => { if (!cond) throw new Error(msg); };
+const today = todayHere;
+
+/** After a save: fresh data, the list redrawn behind, the panel gone, and one line to say so. */
+export async function saved(msg, { keep = false, act = null } = {}) {
+  let ok = true;
+  try { await load(); } catch { ok = false; }
+  if (!keep) { drop(); if (!isOpen()) render(); } else render();
+  toast(ok ? msg : `${msg} Reload the page to see it.`, { act });
+}
+/** From one record to another: closes what is open, asking first if anything is unsaved. */
+export async function go(fn, ...args) { if (await closeAll()) fn(...args); }
+
+const link = (kind, key, text) => `<button type="button" class="lk" data-rec="${kind}" data-id="${esc(key)}">${esc(text)}</button>`;
+export function openRecord(kind, key) {
+  const fn = { puppy: editPuppy, litter: editLitter, parent: editParent, breed: editBreed, review: editReview }[kind];
+  return go(fn, key);
+}
+
+// ---- puppies -------------------------------------------------------------------------------
+export function editPuppy(key) {
+  const rec = puppy(key); const p = rec.doc;
+  const l = litter(p.litter); const ld = l.doc; const wait = puppyWaits(p);
+  let ph;
+  open({
+    small: `${breedOf(ld).name}, ${p.sex.toLowerCase()}`, title: p.name,
+    body: `${wait ? `<p class="say w">${esc(wait)}.</p>` : ''}<div class="cols"><div>
+      ${box('The puppy', `<div class="g2">${fld('name', 'Name', p.name, 'maxlength="40"')}<div class="f">Boy or girl${seg('sex', SEX, p.sex, 'Boy or girl')}</div></div>
+        ${fld('color', 'Color', p.color, 'maxlength="60" list="colors"')}${colors()}${fld('note', 'Short note', p.note, 'maxlength="200" placeholder="Optional, in bold on the page"')}`)}
+      ${box('On the site', `<div class="f">Status${seg('status', STATUS, p.status, 'Status')}</div>
+        <div class="g2">${fld('price', 'Price', p.price ?? '', `${cash} placeholder="${ld.price} from the litter"`)}${fld('cash_price', 'Cash price', p.cash_price ?? '', `${cash} placeholder="${ld.cash_price} from the litter"`)}</div>
+        <p class="hint">Leave both empty to use the litter’s price. The deposit is ${usd(ld.deposit)}.</p>`)}
+      ${box('Family', `<p>One of ${plural(kids(p.litter).length, 'puppy', 'puppies')} in ${link('litter', l.key, `${pair(ld)}’s litter`)}, born ${day(ld.born)}.</p>
+        <p>Mom ${link('parent', ld.dam, nameOf(ld.dam))}</p><p>Dad ${link('parent', ld.sire, nameOf(ld.sire))}</p>`)}
+      </div><div>${box('Photos', '<div data-ph></div>')}</div></div>`,
+    foot: foot(p.photos.length ? (wait ? '' : `<a class="btn t" href="${esc(g.S.site)}/puppy-${esc(key)}" target="_blank" rel="noopener">View on the site</a>`) : '<button type="button" class="btn t" data-do="remove">Added by mistake</button>', cancel + main('Save')),
+    read: (el) => ({ ...values(el), ph: ph.key() }),
+    bind(el, me) {
+      ph = photoBox($('[data-ph]', el), { stems: p.photos, shown: p.page_photos, focus: p.focus || {}, name: p.name });
+      me.end = ph.end;
+      on(el, 'save', () => saving(me, 'Saving…', async () => {
+        const v = values(el);
+        need(v.name.trim(), 'Give the puppy a name first.');
+        need(!ph.working(), 'The photos are still getting ready. One moment.');
+        need(!!v.price.trim() === !!v.cash_price.trim(), 'Fill in both prices, or leave both empty.');
+        const sent = await ph.send('puppies', key, me.say);
+        need(!sent.failed, `${plural(sent.failed, 'photo')} did not send. ${sent.why} Press Save to try again.`);
+        me.say('Saving…');
+        const r = await post(`/api/puppies/${encodeURIComponent(key)}`, { ...v, ...ph.fields(p.photos), version: rec.version });
+        await saved(`${r.record.doc.name} saved. ${next()}`);
+      }));
+      on(el, 'remove', async () => {
+        if (!await ask(`Take ${p.name} off the list?`, '<p>This is for a puppy added by mistake. It has no photos, so it was never on the site.</p>', { yes: 'Take off', no: 'Keep', danger: true })) return;
+        saving(me, 'Saving…', async () => { await post(`/api/puppies/${encodeURIComponent(key)}`, { remove: true, version: rec.version }); await saved(`${p.name} is off the list.`); });
+      });
+    },
+  });
+}
+const colors = () => `<datalist id="colors">${[...new Set(docs('puppies').map((x) => x.color).filter(Boolean))].map((c) => `<option value="${esc(c)}">`).join('')}</datalist>`;
+
+const parentPick = (k, role, cur) => `<div class="pick"><label class="f">${role}<select data-k="${k}">${parentOpts(role, cur)}</select></label><button type="button" class="btn" data-nest="${role}">Add a ${role.toLowerCase()}</button></div>`;
+const parentOpts = (role, cur) => opt('', 'Choose', cur) + parents(role).filter((a) => a.doc.status === 'active' || a.key === cur).map((a) => opt(a.key, `${a.doc.name}, ${a.doc.breed}`, cur)).join('');
+const breedOpts = (cur) => opt('', 'From the parents', cur) + docs('breeds').filter((b) => b.status !== 'hidden').map((b) => opt(b.slug, b.name, cur)).join('');
+
+/** What the chosen mom, dad and day add up to. The Worker checks the same rules on Save. */
+function sizeUp(v) {
+  const dam = v.dam && adult(v.dam)?.doc; const sire = v.sire && adult(v.sire)?.doc;
+  const made = breedOfPair(dam, sire, docs('breeds'), docs('litters'));
+  const breed = v.breed ? breedRec(v.breed)?.doc : made;
+  const born = isDate(v.born) ? v.born : '';
+  const clash = litterClash(docs('litters'), { dam: v.dam, sire: v.sire, born });
+  const past = breed && docs('litters').filter((l) => l.status !== 'off' && breedOf(l).slug === breed.slug).pop();
+  return { dam, sire, made, breed, born, clash, from: clash?.kind === 'join' ? clash.litter : past || breed || {} };
+}
+function litterLine(v, u, one) {
+  const say = (t, w) => `<p class="say${w ? ' w' : ''}">${esc(t)}</p>`;
+  if (!u.dam || !u.sire) return '<p class="hint">Pick the mom and dad and the breed fills in.</p>';
+  const c = u.clash; const names = `${u.dam.name} and ${u.sire.name}`;
+  if (c?.kind === 'join') return say(`You already have this litter. ${one ? 'This puppy will join' : 'It is'} ${names}’s litter${one ? ' instead of starting a second one' : ', so there is nothing to start'}.`, true);
+  if (c?.kind === 'expecting') return say(`${u.dam.name} has a litter expected ${longDate(c.litter.due)}. Close this and press Record the birth on it instead.`, true);
+  if (c?.kind === 'past') return say('That litter is in past litters. Bring it back first.', true);
+  if (c) return say(`${u.dam.name} already has a litter born ${longDate(c.litter.born)}. Check the date.`, true);
+  if (u.born && u.born > plusDays(today(), 1)) return say('That birth date is in the future.', true);
+  if (!v.breed && u.made?.status === 'hidden') return say(`These two make a ${u.made.name}, and that breed is hidden. Turn it on in Breeds first.`, true);
+  if (!u.breed) return say('Choose which breed this litter is.', true);
+  if (!u.born && !(!one && v.here === 'no')) return say(`These two make a ${u.breed.name}. Add the birth date.`);
+  if (!u.born) return say(`This will be a ${u.breed.name} litter.`);
+  return say(`This starts ${names}’s ${u.breed.name} litter. Ready to go home ${day(goHome(u.born, g.S.settings.go_home_weeks))}.`);
+}
+/** Keeps the breed menu, the line under it and the price hints in step with what is picked. */
+function follow(el, one, extra = () => {}) {
+  const now = () => {
+    const v = values(el); const u = sizeUp(v);
+    const b = $('[data-k=breed]', el);
+    const known = u.made && u.made.status !== 'hidden';
+    b.disabled = !!known;
+    if (known && b.value !== '') b.value = '';
+    b.options[0].textContent = known ? u.made.name : 'Choose';
+    const line = litterLine(values(el), sizeUp(values(el)), one);
+    const slot = $('[data-say]', el);
+    if (slot.innerHTML !== line) slot.innerHTML = line;
+    extra(values(el), sizeUp(values(el)));
+  };
+  el.addEventListener('change', now); el.addEventListener('input', (e) => { if (e.target.dataset.k === 'born') now(); });
+  $$('[data-nest]', el).forEach((b) => b.addEventListener('click', () => {
+    const role = b.dataset.nest; const k = role === 'Mom' ? 'dam' : 'sire';
+    editParent(null, role, (rec) => {
+      const s = $(`[data-k=${k}]`, el);
+      s.innerHTML = parentOpts(role, rec.key);
+      s.focus();
+      now();
+    });
+  }));
+  now();
+}
+const hintPrices = (el, from, ks = ['price', 'cash_price', 'deposit']) => ks.forEach((k) => { const i = $(`[data-k=${k}]`, el); if (i) i.placeholder = from[k] ?? ''; });
+
+export function addPuppy(key = '', keep = {}) {
+  const cur = litters('current').slice().reverse();
+  const first = cur.some((l) => l.key === key) ? key : cur[0]?.key;
+  const once = onceId();
+  let ph;
+  open({
+    small: 'New puppy', title: 'Add a puppy',
+    body: `<div class="cols"><div>
+      ${box('Litter', `${cur.length ? seg('mode', [['old', 'Existing litter'], ['new', 'New litter']], 'old', 'Which litter') : ''}
+        <div data-old ${cur.length ? '' : 'hidden'}><label class="f">Which litter<select data-k="litter">${cur.map((l) => opt(l.key, `${pair(l.doc)}, born ${day(l.doc.born)}`, first)).join('')}</select></label><p class="hint" data-l></p></div>
+        <div data-new ${cur.length ? 'hidden' : ''}><div class="pickrow">${parentPick('dam', 'Mom')}${parentPick('sire', 'Dad')}</div>
+        <div class="g2">${fld('born', 'Born', '', `type="date" max="${today()}"`)}<label class="f">Breed<select data-k="breed">${breedOpts('')}</select></label></div><div data-say></div></div>`)}
+      ${box('The puppy', `<div class="g2">${fld('name', 'Name', '', 'maxlength="40"')}<div class="f">Boy or girl${seg('sex', SEX, '', 'Boy or girl')}</div></div>${fld('color', 'Color', keep.color || '', 'maxlength="60" list="colors"')}${colors()}`)}
+      ${box('On the site', `<div class="f">Status${seg('status', STATUS, 'available', 'Status')}</div><div class="g3">${fld('price', 'Price', '', cash)}${fld('cash_price', 'Cash price', '', cash)}<div data-dep hidden>${fld('deposit', 'Deposit', '', cash)}</div></div><p class="hint" data-ph-hint></p>`)}
+      </div><div>${box('Photos', '<div data-ph></div>')}</div></div>`,
+    foot: foot('', `${cancel}<button type="button" class="btn" data-do="more">Save and add another</button>${main('Add the puppy')}`),
+    read: (el) => ({ ...values(el), ph: ph.key() }),
+    bind(el, me) {
+      ph = photoBox($('[data-ph]', el), { name: 'the puppy', hint: 'The puppy goes on the site once it has a photo. Choose several at once, and the first is the cover.' });
+      me.end = ph.end;
+      const isNew = (v) => !cur.length || v.mode === 'new';
+      follow(el, true, (v, u) => {
+        const n = isNew(v);
+        $('[data-old]', el).hidden = n; $('[data-new]', el).hidden = !n;
+        const joins = n && u.clash?.kind === 'join';
+        $('[data-dep]', el).hidden = !n || joins;
+        const l = !n && litter(v.litter)?.doc;
+        hintPrices(el, l || u.from);
+        $('[data-ph-hint]', el).textContent = n && !joins ? 'Left empty, the prices come from the breed. They are the whole litter’s prices.' : 'Left empty, the price comes from the litter.';
+        if (l) $('[data-l]', el).textContent = `${breedOf(l).name}. ${plural(kids(v.litter).length, 'puppy', 'puppies')} so far. ${usd(l.price)}, ${usd(l.cash_price)} cash.`;
+      });
+      const save = (more) => saving(me, 'Saving…', async () => {
+        const v = values(el); const u = sizeUp(v); const n = isNew(v);
+        need(!n || (v.dam && v.sire), 'Choose the mom and the dad.');
+        need(!n || u.born, 'Add the birth date.');
+        need(v.name.trim(), 'Give the puppy a name first.');
+        need(v.sex, 'Choose boy or girl.');
+        need(v.color.trim(), 'Add the color.');
+        need(!ph.working(), 'The photos are still getting ready. One moment.');
+        const price = { price: v.price, cash_price: v.cash_price };
+        const dog = { name: v.name, sex: v.sex, color: v.color, status: v.status, once };
+        // The first save stands if a photo then fails, so pressing Save again only sends photos.
+        me.rec ||= (await post('/api/puppies', n ? { ...dog, new_litter: { dam: v.dam, sire: v.sire, born: v.born, breed: v.breed, ...price, deposit: u.clash?.kind === 'join' ? '' : v.deposit } } : { ...dog, litter: v.litter, ...price })).record;
+        const rec = me.rec;
+        let lost = 0;
+        if (ph.waiting() || ph.any()) {
+          const sent = await ph.send('puppies', rec.key, me.say);
+          lost = sent.failed;
+          const f = ph.fields();
+          if (f.photos.length) await post(`/api/puppies/${encodeURIComponent(rec.key)}`, { ...f, version: rec.version });
+        }
+        const l = rec.doc.litter;
+        await saved(lost ? `${rec.doc.name} is saved, but ${plural(lost, 'photo')} did not send. Open ${rec.doc.name} to add ${lost === 1 ? 'it' : 'them'} again.`
+          : `${rec.doc.name} added. ${rec.started ? `Started ${pair(litter(l)?.doc || u)}’s litter.` : ph.any() ? next() : 'Add a photo to put this puppy on the site.'}`);
+        if (more) addPuppy(l, { color: v.color });
+      });
+      on(el, 'save', () => save(false)); on(el, 'more', () => save(true));
+    },
+  });
+}
+
+// ---- moms and dads -------------------------------------------------------------------------
+export function editParent(key, role, picked) {
+  const rec = key && adult(key); const a = rec ? rec.doc : { name: '', role, breed: '', facts: [], health: [], records: [], story: '', status: 'active', outside_stud: role === 'Dad' };
+  const w = a.role.toLowerCase(); const mine = rec ? g.S.litters.filter((l) => (l.doc.dam === key || l.doc.sire === key) && l.doc.status !== 'off') : [];
+  const other = a.facts.map(([k], i) => [k, i]).filter(([k]) => k !== 'Weight' && k !== 'Color');
+  const lines = a.health.map(([k], i) => [k, i]).filter(([k]) => k !== 'Weight:');
+  const waits = rec ? parentWaits(a) : [];
+  const once = onceId(); let ph;
+  open({
+    small: rec ? `${a.breed}, ${w}` : `New ${w}`, title: rec ? a.name : `Add a ${w}`,
+    body: `${picked ? `<p class="back">Saving takes you back with ${a.role === 'Mom' ? 'her' : 'him'} picked. Everything you typed is kept.</p>` : ''}
+      ${waits.length ? `<p class="say w">Not on the parents page until there is ${esc(waits.join(' and '))}.</p>` : ''}<div class="cols"><div>
+      ${box('The dog', `<div class="g2">${fld('name', 'Name', a.name, 'maxlength="40"')}${fld('registered_name', 'Registered name', a.registered_name || '', 'maxlength="80" placeholder="Optional"')}</div>
+        ${fld('breed', 'Breed', a.breed, 'maxlength="60" list="dogbreeds"')}<datalist id="dogbreeds">${breedNames().map((b) => `<option value="${esc(b)}">`).join('')}</datalist>
+        <div class="g2">${fld('weight', 'Weight', factOf(a, 'Weight'), 'maxlength="60" placeholder="22 lbs"')}${fld('color', 'Color', factOf(a, 'Color'), 'maxlength="60"')}</div>
+        <div class="f">Whose dog${seg('own', [['yes', 'Our own'], ['no', 'Outside stud']], a.outside_stud ? 'no' : 'yes', 'Whose dog')}</div><p class="hint">The site never says an outside stud lives with you.</p>`)}
+      ${box('About', `<label class="f">A few sentences<textarea data-k="story" maxlength="1200" rows="5">${esc(plainStory(a.story))}</textarea></label>`)}
+      </div><div>${box('Photo', '<div data-ph></div>')}
+      ${box('Health records', `${other.map(([k, i]) => fld(`fact${i}`, `${esc(k)}, on the card`, a.facts[i][1], 'maxlength="80"')).join('')}
+        ${lines.map(([k, i]) => `<label class="f">${esc(k.replace(/:$/, ''))}<textarea data-k="health${i}" maxlength="400" rows="3">${esc(a.health[i][1])}</textarea></label>`).join('')}
+        ${a.records.map(([t, u]) => `<p><a href="${esc(/^https?:/.test(u) ? u : `${g.S.site}/${u}`)}" target="_blank" rel="noopener">${esc(t)}</a></p>`).join('')}
+        <p class="hint">${a.records.length ? 'Send a new record to Alex to add it.' : 'None yet. A test result shows on the site only with its record. Send it to Alex and he adds both.'}</p>`)}
+      ${rec ? box('Litters', mine.map((l) => `<p>${link('litter', l.key, pair(l.doc))}, ${l.doc.born ? `born ${day(l.doc.born)}` : `due ${day(l.doc.due)}`}</p>`).join('') || '<p class="hint">None yet.</p>') : ''}</div></div>`,
+    foot: foot(rec ? `<button type="button" class="btn" data-do="retire">${a.status === 'retired' ? 'Bring back' : 'Retire'}</button>` : '', cancel + main(rec ? 'Save' : `Add ${w}${picked ? ' and go back' : ''}`)),
+    read: (el) => ({ ...values(el), ph: ph.key() }),
+    bind(el, me) {
+      ph = photoBox($('[data-ph]', el), { stems: a.photo ? [a.photo] : [], focus: a.photo && a.focus ? { [a.photo]: a.focus } : {}, one: true, name: a.name || 'the dog' });
+      me.end = ph.end;
+      const path = (k) => `/api/adults/${encodeURIComponent(k)}`;
+      on(el, 'save', () => saving(me, 'Saving…', async () => {
+        const v = values(el);
+        need(v.name.trim() && v.breed.trim(), 'A name and a breed are needed.');
+        need(!ph.working(), 'The photo is still getting ready. One moment.');
+        const body = { name: v.name, registered_name: v.registered_name, breed: v.breed, outside_stud: v.own === 'no', story: v.story, weight: v.weight, color: v.color };
+        let now = rec || me.rec;
+        if (!now) { now = (await post('/api/adults', { ...body, role, once })).record; me.rec = now; }
+        const sent = await ph.send('adults', now.key, me.say);
+        me.say('Saving…');
+        const one = ph.single();
+        // Once a dog is saved, a photo that failed must not hold up the puppy she was added for.
+        if (sent.failed && rec) throw new Error(`The photo did not send. ${sent.why} Press Save to try again.`);
+        if (rec) {
+          if (other.length) body.facts = a.facts.map(([, was], i) => v[`fact${i}`] ?? was);
+          if (lines.length) body.health = a.health.map(([, was], i) => v[`health${i}`] ?? was);
+        }
+        if (one) { body.photo = one.photo; body.focus = one.at; }
+        if (rec || one) now = (await post(path(now.key), rec ? { ...body, version: rec.version } : { photo: one.photo, focus: one.at, version: now.version })).record;
+        await saved(`${now.doc.name} ${rec ? 'saved' : picked ? 'added and picked' : 'added'}.${sent.failed ? ' The photo did not send, so add it again later.' : ''}`);
+        if (picked) picked(now);
+      }));
+      on(el, 'retire', async () => {
+        if (dirty(me)) { toast('Save your changes first.', { bad: true }); return; }
+        const out = a.status !== 'retired';
+        if (out && !await ask(`Retire ${a.name}?`, `<p>${esc(a.name)} stays with past litters and comes off the parents page once no litter of ${a.role === 'Mom' ? 'hers' : 'his'} is on the site. You can bring ${a.role === 'Mom' ? 'her' : 'him'} back.</p>`, { yes: 'Retire', no: 'Cancel', safe: 'yes' })) return;
+        saving(me, 'Saving…', async () => { await post(path(key), { status: out ? 'retired' : 'active', version: rec.version }); await saved(out ? `${a.name} is retired.` : `${a.name} is back.`); });
+      });
+    },
+  });
+}
+
+// ---- litters -------------------------------------------------------------------------------
+const prices3 = (d = {}) => `<div class="g3">${fld('price', 'Price', d.price ?? '', cash)}${fld('cash_price', 'Cash price', d.cash_price ?? '', cash)}${fld('deposit', 'Deposit', d.deposit ?? '', cash)}</div>`;
+
+export function newLitter(pick = {}) {
+  const once = onceId();
+  open({
+    small: 'New litter', title: 'Start a litter', narrow: true,
+    body: `${box('Parents', `<div class="pickrow">${parentPick('dam', 'Mom', pick.dam)}${parentPick('sire', 'Dad', pick.sire)}</div><label class="f">Breed<select data-k="breed">${breedOpts('')}</select></label><div data-say></div>`)}
+      ${box('Have they been born?', `${seg('here', [['no', 'Not yet'], ['yes', 'Yes, they are here']], 'no', 'Have they been born?')}
+        <div data-no><div class="g2">${fld('due', 'Due', '', 'type="date"')}</div><p class="hint">Only you see an expected litter. Nothing shows on the site until the puppies are here and have photos.</p></div>
+        <div data-yes hidden><div class="g3">${fld('born', 'Born', '', `type="date" max="${today()}"`)}${fld('boys', 'Boys', '', 'inputmode="numeric" maxlength="2"')}${fld('girls', 'Girls', '', 'inputmode="numeric" maxlength="2"')}</div><p class="hint">Next you name the puppies.</p></div>`)}
+      ${box('Prices for this litter', `${prices3()}<p class="hint">Left empty, they come from the breed.</p>`)}`,
+    foot: foot('', cancel + main('Start the litter')),
+    bind(el, me) {
+      follow(el, false, (v, u) => {
+        const yes = v.here === 'yes';
+        $('[data-no]', el).hidden = yes; $('[data-yes]', el).hidden = !yes;
+        hintPrices(el, u.from);
+        $('.df .p', el).textContent = yes ? 'Save and name the puppies' : 'Start the litter';
+      });
+      on(el, 'save', () => saving(me, 'Saving…', async () => {
+        const v = values(el); const yes = v.here === 'yes';
+        need(v.dam && v.sire, 'Choose the mom and the dad.');
+        need(yes ? v.born : v.due, yes ? 'Add the birth date.' : 'Add the due date.');
+        const rows = yes ? counted(v) : [];
+        const r = await post('/api/litters', { dam: v.dam, sire: v.sire, breed: v.breed, ...(yes ? { born: v.born } : { due: v.due }), price: v.price, cash_price: v.cash_price, deposit: v.deposit, once });
+        const d = r.record.doc;
+        await saved(r.record.joined ? 'You already have that litter, so nothing new was started.' : yes ? 'Litter started.' : `${nameOf(d.dam)} and ${nameOf(d.sire)}’s litter is expected ${day(d.due)}.`);
+        if (yes) namePuppies(r.record.key, rows);
+      }));
+    },
+  });
+}
+function counted(v) {
+  const n = (k) => { const x = v[k].trim(); need(/^\d*$/.test(x) && +x <= 16, 'Boys and girls should be numbers.'); return +x; };
+  const rows = [...Array(n('boys')).fill('Boy'), ...Array(n('girls')).fill('Girl')];
+  need(rows.length <= 16, 'That is more than 16 puppies. Check the count.');
+  return rows;
+}
+
+export function recordBirth(key) {
+  const rec = litter(key); const l = rec.doc;
+  open({
+    small: 'Record the birth', title: pair(l), narrow: true,
+    body: box('The puppies are here', `<div class="g3">${fld('born', 'Born', today(), `type="date" max="${today()}"`)}${fld('boys', 'Boys', '', 'inputmode="numeric" maxlength="2"')}${fld('girls', 'Girls', '', 'inputmode="numeric" maxlength="2"')}</div><p class="hint" data-h></p>`),
+    foot: foot('', cancel + main('Save and name the puppies')),
+    bind(el, me) {
+      const say = () => { const b = values(el).born; $('[data-h]', el).textContent = `${isDate(b) ? `Ready to go home ${day(goHome(b, g.S.settings.go_home_weeks))}. ` : ''}Next you name the puppies.`; };
+      el.addEventListener('change', say); say();
+      on(el, 'save', () => saving(me, 'Saving…', async () => {
+        const v = values(el); const rows = counted(v);
+        need(v.born, 'Add the birth date.');
+        await post(`/api/litters/${encodeURIComponent(key)}`, { birth: true, born: v.born, version: rec.version });
+        await saved('Birth recorded.');
+        namePuppies(key, rows);
+      }));
+    },
+  });
+}
+
+export function namePuppies(key, sexes = []) {
+  const l = litter(key).doc; const once = onceId();
+  const row = (sex = '') => `<div class="nm"><input data-n="name" aria-label="Name" placeholder="Name" maxlength="40" autocomplete="off">
+    <div class="seg" role="group" aria-label="Boy or girl" data-seg="sex">${SEX.map(([v]) => `<button type="button" data-v="${v}" aria-pressed="${v === sex}">${v}</button>`).join('')}</div>
+    <input data-n="color" aria-label="Color" placeholder="Color" maxlength="60" list="colors" autocomplete="off"><button type="button" class="btn s" data-x aria-label="Take this row out">Remove</button></div>`;
+  open({
+    small: `${breedOf(l).name}, born ${day(l.born)}`, title: 'Name the puppies',
+    body: `<section class="panel"><div class="strip"><h3 data-c></h3><button type="button" class="btn s" data-do="one">One more</button></div><div data-rows>${(sexes.length ? sexes : ['']).map(row).join('')}</div></section>${colors()}
+      <p class="hint">Leave a name empty and the puppy is saved as “Boy 1” or “Girl 1” until you choose one. Each puppy shows on the site once it has a color and a photo.</p>`,
+    foot: foot('', '<button type="button" class="btn" data-close>Later</button>' + main('Save the puppies')),
+    read: (el) => $$('.nm', el).map((r) => [...$$('[data-n]', r).map((i) => i.value), values(r).sex]),
+    bind(el, me) {
+      const count = () => { $('[data-c]', el).textContent = plural($$('.nm', el).length, 'puppy', 'puppies'); };
+      count();
+      on(el, 'one', () => { $('[data-rows]', el).insertAdjacentHTML('beforeend', row()); count(); $('.nm:last-child input', el).focus(); });
+      el.addEventListener('click', (e) => { const b = e.target.closest('[data-x]'); if (b && $$('.nm', el).length > 1) { b.closest('.nm').remove(); count(); } });
+      on(el, 'save', () => saving(me, 'Saving…', async () => {
+        const rows = me.read(el).map(([name, color, sex]) => ({ name, color, sex }));
+        need(rows.every((r) => r.sex), 'Choose boy or girl for each puppy.');
+        await post(`/api/litters/${encodeURIComponent(key)}/puppies`, { rows, once });
+        await saved(`${plural(rows.length, 'puppy', 'puppies')} added. Add a photo to each to put them on the site.`);
+      }));
+    },
+  });
+}
+
+export function editLitter(key) {
+  const rec = litter(key); const l = rec.doc; const exp = l.status === 'expecting'; const mine = kids(key);
+  const own = mine.filter((p) => 'price' in p.doc && p.doc.status !== 'adopted');
+  let ph;
+  open({
+    small: breedOf(l).name, title: pair(l), narrow: true,
+    body: `${box('Family', `<p>Mom ${link('parent', l.dam, nameOf(l.dam))}</p><p>Dad ${link('parent', l.sire, nameOf(l.sire))}</p>`)}
+      ${exp ? box('Due', `<div class="g2">${fld('due', 'Due', l.due, 'type="date"')}</div>`)
+    : box('Dates', `<div class="g2">${fld('born', 'Born', l.born, `type="date" max="${today()}"`)}${fld('home', 'Goes home', l.home, 'type="date"')}</div><p class="hint">Goes home follows Born at ${g.S.settings.go_home_weeks} weeks unless you change it. From that day the site says Ready now.</p>`)}
+      ${box('Prices for this litter', `${prices3(l)}${own.length ? `<label class="ck"><input type="checkbox" data-k="clear_prices"><span>Use these for ${esc(own.map((p) => p.doc.name).join(' and '))} too, who ${own.length === 1 ? 'has a separate price' : 'have separate prices'} now.</span></label>` : ''}`)}
+      ${box('Grown-up size', `${fld('size', 'Expected size', l.size, 'maxlength="40" placeholder="15 to 24 lbs"')}<p class="hint">Shown with the parents’ own weights.</p>`)}
+      ${exp ? '' : box('Litter photo', `<div data-ph></div>${fld('photo_alt', 'What the photo shows', l.photo_alt || '', 'maxlength="140" placeholder="The litter asleep on a blanket"')}<p class="hint">Read aloud to people who cannot see it. Until there is a litter photo, the first puppy’s photo is used.</p>`)}
+      ${box('How the site describes the parents', `<label class="f">In a sentence<textarea data-k="parents_phrase" rows="2" maxlength="200">${esc(l.parents_phrase)}</textarea></label><label class="f">In a few words<textarea data-k="parents_short" rows="2" maxlength="120">${esc(l.parents_short)}</textarea></label>`)}
+      ${mine.length ? `<section class="panel"><div class="strip"><h3>Puppies</h3>${l.status === 'current' ? '<button type="button" class="btn s" data-do="add">Add a puppy</button>' : ''}</div>${mine.map((p) => `<div class="li">${thumb(p.doc)}<div class="txt"><b>${esc(p.doc.name)}</b> ${tag(p.doc.status)}<p>${esc([p.doc.sex, p.doc.color].filter(Boolean).join(', '))}</p></div><button type="button" class="btn s" data-rec="puppy" data-id="${esc(p.key)}">Open</button></div>`).join('')}</section>` : ''}`,
+    foot: foot({ current: '<button type="button" class="btn" data-do="past">Move to past litters</button>', past: '<button type="button" class="btn" data-do="current">Bring back</button>', expecting: '<button type="button" class="btn" data-do="off">Not happening</button>' }[l.status] || '', cancel + main('Save')),
+    read: (el) => ({ ...values(el), ph: ph ? ph.key() : 0 }),
+    bind(el, me) {
+      const path = `/api/litters/${encodeURIComponent(key)}`;
+      if (!exp) {
+        ph = photoBox($('[data-ph]', el), { stems: l.photo ? [l.photo] : [], one: true, face: false });
+        me.end = ph.end;
+        const weeks = g.S.settings.go_home_weeks; const h = $('[data-k=home]', el); const b = $('[data-k=born]', el);
+        let follows = l.home === goHome(l.born, weeks);
+        h.addEventListener('change', () => { follows = !h.value; });
+        b.addEventListener('change', () => { if (follows && isDate(b.value)) h.value = goHome(b.value, weeks); });
+      }
+      on(el, 'add', () => go(addPuppy, key));
+      on(el, 'save', () => saving(me, 'Saving…', async () => {
+        const v = values(el);
+        const fresh = ph && ph.waiting();
+        need(!ph || !ph.working(), 'The photo is still getting ready. One moment.');
+        need(!fresh || v.photo_alt.trim(), 'Say what the new litter photo shows.');
+        if (fresh) { const s = await ph.send('litters', key, me.say); need(!s.failed, `The photo did not send. ${s.why} Press Save to try again.`); me.say('Saving…'); }
+        const one = ph && ph.single();
+        if (one && one.photo !== l.photo) v.photo = one.photo;
+        await post(path, { ...v, version: rec.version });
+        await saved(`Litter saved. ${exp ? '' : next()}`.trim());
+      }));
+      const status = (s, q, msg) => on(el, s, async () => {
+        if (dirty(me)) { toast('Save your changes first.', { bad: true }); return; }
+        if (q && !await ask(...q)) return;
+        saving(me, 'Saving…', async () => { await post(path, { status: s, version: rec.version }); await saved(msg); });
+      });
+      status('past', ['Move to past litters?', '<p>The puppies’ own pages come off the site. Their photos stay in the gallery, and you can bring the litter back.</p>', { yes: 'Move it', no: 'Cancel', safe: 'yes' }], `Moved to past litters. ${next()}`);
+      status('current', null, `The litter is back. ${next()}`);
+      status('off', ['This litter is not happening?', '<p>It comes off your list. It was never on the site.</p>', { yes: 'Take it off', no: 'Keep it', danger: true }], 'Taken off the list.');
+    },
+  });
+}
+export const thumb = (p) => (cover0(p) ? pic(cover0(p), { cls: 'av', at: p.focus?.[cover0(p)] }) : '<span class="av">No photo</span>');
+const cover0 = (p) => p.page_photos[0] || p.photos[0];
+
+// ---- breeds --------------------------------------------------------------------------------
+export function editBreed(key) {
+  const rec = key && breedRec(key);
+  const b = rec ? rec.doc : { name: '', plural: '', mix: [], kit: [], status: 'hidden', guides: {}, intro: '', contact: '' };
+  const guides = Object.keys(b.guides || {}).length;
+  const locked = key === 'doberman-pinscher';
+  const kits = [...new Set([...b.kit, ...docs('breeds').filter((x) => x.slug !== 'doberman-pinscher').flatMap((x) => x.kit)])];
+  const chip = (k, c) => `<label><input type="checkbox" data-kit="${esc(k)}" ${c ? 'checked' : ''}>${esc(k)}</label>`;
+  const once = onceId(); let ph;
+  const kitOf = (el) => $$('[data-kit]', el).filter((i) => i.checked).map((i) => i.dataset.kit);
+  const WHAT = { active: 'Its page, links and waitlist choice are on.', coming: 'Its page and waitlist choice are on, with no puppies yet.', hidden: 'Nothing about this breed shows.' };
+  open({
+    small: rec ? 'Breed' : 'New breed', title: rec ? b.name : 'Add a breed',
+    body: `<div class="cols"><div>
+      ${box('The breed', `<div class="g2">${fld('name', 'Name', b.name, `maxlength="50" ${guides ? 'readonly' : ''}`)}${fld('plural', 'More than one', b.plural, 'maxlength="60"')}</div><div class="g2 wide">${fld('m1', 'First parent breed', b.mix[0] || '', 'maxlength="60" list="dogbreeds"')}${fld('m2', 'Second parent breed', b.mix[1] || '', 'maxlength="60" list="dogbreeds"')}</div>
+        <datalist id="dogbreeds">${breedNames().map((x) => `<option value="${esc(x)}">`).join('')}</datalist><p class="hint">Pick a mom and dad of these breeds and the litter is named for you.${guides ? ' The guide pages use this name, so Alex changes it.' : ''}</p>`)}
+      ${box('On the site', `${locked ? `<p>${tag(b.status)}</p><p class="hint">Ask Alex to turn this breed on. Its pages are set up by hand.</p>` : `${seg('status', [['active', 'On the site'], ['coming', 'Coming soon'], ['hidden', 'Hidden']], b.status, 'On the site')}<p class="hint" data-w></p><div data-need></div>`}
+        <label class="f">What the breed page says<textarea data-k="intro" rows="4" maxlength="600" placeholder="Two or three sentences in your own words">${esc(b.intro)}</textarea></label>
+        <label class="f">Who families call<select data-k="contact">${opt('', 'Choose', b.contact || '')}${opt('hope', 'Hope', b.contact)}${opt('joy', 'Joy', b.contact)}</select></label>`)}
+      ${box('Usual prices', `${prices3(b)}<p class="hint">New litters of this breed start here. Litters you already have keep their own prices.</p>`)}</div><div>
+      ${box('Photo', '<div data-ph></div>')}
+      ${box('Every puppy goes home with', `<div class="chips" data-chips>${kits.map((k) => chip(k, b.kit.includes(k))).join('')}</div><div class="addrow"><input data-new aria-label="Something else that goes home" placeholder="Something else" maxlength="80" autocomplete="off"><button type="button" class="btn" data-do="kit">Add</button></div>`)}
+      ${box('Guide pages', guides ? `<p>${plural(guides, 'guide')} written, covering size, price, colors, shedding and more.</p>` : '<p>None written yet. Alex writes and checks these, because families and Google rely on them being right.</p>')}</div></div>`,
+    foot: foot('', cancel + main(rec ? 'Save' : 'Add the breed')),
+    read: (el) => ({ ...values(el), kit: kitOf(el), extra: $('[data-new]', el).value, ph: ph.key() }),
+    bind(el, me) {
+      ph = photoBox($('[data-ph]', el), { stems: b.photo ? [b.photo] : [], one: true, face: false });
+      me.end = ph.end;
+      const body = (v) => ({ name: v.name, plural: v.plural, mix: [v.m1, v.m2], price: v.price, cash_price: v.cash_price, deposit: v.deposit, kit: kitOf(el), intro: v.intro, contact: v.contact });
+      const now = () => {
+        if (locked) return;
+        const v = values(el); const f = body(v);
+        $('[data-w]', el).textContent = WHAT[v.status];
+        const n = breedNeeds({ ...f, intro: v.intro.trim(), photo: ph.any() }, v.status);
+        const html = n.length ? `<div class="say w">Still needed first:<ul>${n.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>` : '';
+        const slot = $('[data-need]', el); if (slot.innerHTML !== html) slot.innerHTML = html;
+      };
+      el.addEventListener('input', now); el.addEventListener('change', now); now();
+      const addKit = () => {
+        const i = $('[data-new]', el); const t = i.value.trim(); if (!t) return;
+        const have = $$('[data-kit]', el).find((x) => x.dataset.kit.toLowerCase() === t.toLowerCase());
+        if (have) have.checked = true; else $('[data-chips]', el).insertAdjacentHTML('beforeend', chip(t, true));
+        i.value = ''; now();
+      };
+      on(el, 'kit', addKit);
+      $('[data-new]', el).addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addKit(); } });
+      on(el, 'save', () => saving(me, 'Saving…', async () => {
+        addKit();
+        const v = values(el); const f = body(v);
+        need(v.name.trim(), 'Give the breed a name.');
+        need(!ph.working(), 'The photo is still getting ready. One moment.');
+        let cur = rec || me.rec;
+        // A new breed is saved hidden first, because its photo needs somewhere to go.
+        if (!cur) { cur = (await post('/api/breeds', { ...f, once })).record; me.rec = cur; }
+        const s = await ph.send('breeds', cur.key, me.say); need(!s.failed, `The photo did not send. ${s.why} Press Save to try again.`);
+        me.say('Saving…');
+        const one = ph.single(); const more = { ...f, ...(locked ? {} : { status: v.status }) };
+        if (one && one.photo !== cur.doc.photo) more.photo = one.photo;
+        await post(`/api/breeds/${encodeURIComponent(cur.key)}`, { ...more, version: cur.version });
+        await saved(`${v.name.trim()} saved. ${v.status === 'hidden' || locked ? '' : next()}`.trim());
+      }));
+    },
+  });
+}
+
+// ---- reviews -------------------------------------------------------------------------------
+export function editReview(key) {
+  const rec = key && review(key); const r = rec ? rec.doc : { title: '', quote: '', attribution: '' }; const once = onceId();
+  open({
+    small: rec ? 'Review' : 'New review', title: rec ? r.title || r.attribution : 'Add a review', narrow: true,
+    body: box('The review', `<label class="f">Word for word, as the family wrote it<textarea data-k="quote" rows="6" maxlength="1500">${esc(r.quote)}</textarea></label>
+      ${fld('attribution', 'Who it is from', r.attribution, 'maxlength="120" placeholder="Brenda, who reserved Tirzah"')}${fld('title', 'Title', r.title, 'maxlength="80" placeholder="Optional"')}
+      ${rec ? `<label class="ck"><input type="checkbox" data-k="hidden" ${r.hidden ? 'checked' : ''}><span>Hide this review from the site</span></label>` : ''}`),
+    foot: foot('', cancel + main(rec ? 'Save' : 'Add the review')),
+    bind(el, me) {
+      on(el, 'save', () => saving(me, 'Saving…', async () => {
+        const v = values(el);
+        need(v.quote.trim() && v.attribution.trim(), 'The review and who it is from are both needed.');
+        await post(rec ? `/api/reviews/${encodeURIComponent(key)}` : '/api/reviews', rec ? { ...v, version: rec.version } : { ...v, once });
+        await saved(`Review ${rec ? 'saved' : 'added'}. ${next()}`);
+      }));
+    },
+  });
+}
+
+// ---- changes -------------------------------------------------------------------------------
+export async function sendNow(say) {
+  let r = await post('/api/publish', {});
+  while (r.partial) { say(`Sending photos, ${r.staged} of ${r.total}`); r = await post('/api/publish', {}); }
+  return r;
+}
+export function changes(refresh) {
+  const me = open({
+    small: 'Saved here, going to the site', title: 'Changes', narrow: true,
+    body: '<section class="panel" data-list><p class="empty">Checking…</p></section><p class="hint" data-h></p>',
+    foot: foot('', '<button type="button" class="btn" data-close>Close</button><button type="button" class="btn p" data-do="send" disabled>Send now</button>'),
+    read: () => 0,
+    bind(el, p) {
+      on(el, 'send', () => saving(p, 'Sending…', async () => {
+        const r = await sendNow(p.say);
+        await refresh();
+        drop();
+        toast(r.nothing ? r.message : 'Sent. The site updates in about two minutes.');
+      }));
+      el.addEventListener('click', async (e) => {
+        const b = e.target.closest('[data-undo]'); if (!b || p.busy) return;
+        const [file, k] = JSON.parse(b.dataset.undo);
+        if (!await ask('Undo this change?', '<p>It goes back to how it is on the site now.</p>', { yes: 'Undo', no: 'Keep it', safe: 'yes' })) return;
+        saving(p, 'Undoing…', async () => { await post('/api/undo', { file, key: k }); await load(); render(); await refresh(); draw(); toast('Undone.'); });
+      });
+    },
+  });
+  const draw = () => {
+    if (me.gone) return;
+    const r = g.pend; const list = $('[data-list]', me.el);
+    if (!r || r.error) { list.innerHTML = `<p class="empty">${esc(r ? r.error : 'Checking…')}</p>`; return; }
+    const stop = [...(r.missing.length ? ['Some photos could not be found.'] : []), ...r.broken];
+    list.innerHTML = `${stop.length ? `<p class="say w">Nothing can go to the site yet. ${esc(stop.join(' '))}</p>` : ''}${r.changes.map((c) => `<div class="li"><div class="txt">${esc(c.what)}</div>${c.key ? `<button type="button" class="btn s" data-undo="${esc(JSON.stringify([c.file, c.key]))}" aria-label="Undo ${esc(c.what)}">Undo</button>` : ''}</div>`).join('') || '<p class="empty">Nothing is waiting. The site matches what is here.</p>'}`;
+    $('[data-h]', me.el).textContent = r.changes.length ? (g.auto ? 'These go to the site by themselves about two minutes after the last change.' : 'These stay here until you press Send now.') : '';
+    if (!me.busy) $('[data-do=send]', me.el).disabled = !(r.changes.length || r.photos) || stop.length > 0;
+  };
+  refresh().then(draw);
+}

@@ -111,7 +111,7 @@ async function withPricedPuppy() {
 // 6. The message box is out of sight until it has something to say
 {
   const css = read('admin/public/admin.css');
-  const rule = (sel) => (css.match(new RegExp(`${sel.replace('.', '\\.')} \\{[^}]*\\}`)) || [''])[0];
-  check('the empty message box is invisible', /opacity: 0/.test(rule('.toast')) && /opacity: 1/.test(rule('.toast.show')));
+  const rule = (sel) => (css.match(new RegExp(`${sel.replace('.', '\\.')}\\s*\\{[^}]*\\}`)) || [''])[0];
+  check('the empty message box is invisible', /opacity:\s*0[;}]/.test(rule('.toast')) && /opacity:\s*1[;}]/.test(rule('.toast.show')));
 }
 done();

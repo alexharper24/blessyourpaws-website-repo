@@ -342,5 +342,7 @@ export async function history(env) {
   const publishes = await db(env).all(
     'SELECT id, actor, commit_sha, summary_json, started_at, finished_at, outcome FROM publishes ORDER BY id DESC LIMIT 15');
   const recent = await db(env).all('SELECT file, key, action, detail, actor, created_at FROM audit ORDER BY id DESC LIMIT 60');
-  return { publishes, recent };
+  // Names instead of addresses, for the list Hope reads.
+  const people = Object.fromEntries((await db(env).all('SELECT email, display_name FROM people')).map((p) => [p.email.toLowerCase(), p.display_name]));
+  return { publishes, recent, people };
 }
