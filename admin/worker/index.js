@@ -15,6 +15,9 @@ import { getPersonByEmail } from './store.js';
 import { handleApi } from './api.js';
 import { identify } from './identity.js';
 import { handleUpload, handlePreview } from './uploads.js';
+import { handleVideo } from './videos.js';
+import { autoPublishTick } from './autopublish.js';
+import { liveCheckTick } from './livecheck.js';
 import { HttpError, json } from './http.js';
 import { WorkerEntrypoint } from 'cloudflare:workers';
 import { paymentCleared } from './payments.js';
@@ -81,6 +84,17 @@ function refusal(reason, wantsJson) {
 const PUBLIC_ASSETS = new Set(['/lockup.png', '/paw.png']);
 
 export default {
+  // Every minute (wrangler.jsonc): send what has settled, or else check the last send landed.
+  // One or the other, because a publish can use most of the 50 outside requests a run gets.
+  async scheduled(event, env) {
+    try {
+      const r = await autoPublishTick(env);
+      if (r.did === 'failed') console.error('auto publish', r.why);
+      if (['nothing', 'wait', 'started'].includes(r.did)) await liveCheckTick(env);
+    } catch (err) {
+      console.error('timer', err && err.stack ? err.stack : err);
+    }
+  },
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const path = url.pathname;
@@ -90,6 +104,7 @@ export default {
       const who = await identify(request, env, ctx, { getPersonByEmail });
       if (!who.ok) return guarded(refusal(who.reason, wantsJson));
       if (path === '/api/uploads') return guarded(await handleUpload(request, env, url, who));
+      if (path === '/api/video') return guarded(await handleVideo(request, env, url, who));
       if (path.startsWith('/uploads/')) return guarded(await handlePreview(env, url));
       if (wantsJson) return guarded(await handleApi(request, env, url, who));
       const assetUrl = new URL(request.url);

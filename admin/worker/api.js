@@ -15,6 +15,7 @@
 //   GET  /api/publish                     what a publish would change
 //   POST /api/publish                     publish
 //   POST /api/undo                        { file, key } put one record back to the site's copy
+//   GET  /api/status                      whether saves are waiting, going or on the site
 //   GET  /api/history                     publishes and recent edits
 //   GET|POST /api/people                  invited people (admin only)
 //
@@ -23,6 +24,7 @@
 import * as S from './store.js';
 import { pending, publish, undo, history } from './publish.js';
 import { photoUrls } from './uploads.js';
+import { autoOn, publishStatus } from './autopublish.js';
 import { HttpError, json } from './http.js';
 
 async function body(request) {
@@ -53,7 +55,7 @@ export async function handleApi(request, env, url, who) {
       site: env.SITE_URL,
       puppies, litters, adults, reviews, breeds, settings,
       uploads: await photoUrls(env),
-      publishReady: !!env.GITHUB_TOKEN,
+      auto: autoOn(env),
     });
   }
 
@@ -105,6 +107,7 @@ export async function handleApi(request, env, url, who) {
       const r = await pending(env);
       return json(r, r.ok || r.notSetUp ? 200 : 500);
     }
+    if (what === 'status') return json(await publishStatus(env));
     if (what === 'history') return json(await history(env));
     if (what === 'people') {
       admin(who);

@@ -47,8 +47,13 @@
 
     // Only these paths cost a Worker invocation. Every page, the stylesheet, the images
     // and the PDFs are served straight from the edge.
-    "run_worker_first": ["/admin", "/admin/*", "/api/*", "/img/video/*"]
+    "run_worker_first": ["/admin", "/admin/*", "/api/*", "/img/video/*", "/video/*"]
   },
+
+  // Videos the owner adds in the editor. Only names under video/ are ever read (worker/video.js).
+  "r2_buckets": [
+    { "binding": "FILES", "bucket_name": "blessyourpaws-photos" }
+  ],
 
   // Stripe Checkout per puppy (docs/checkout-build.md). The webhook hands a cleared payment
   // to the editor Worker's Internal entrypoint, which owns the database and the GitHub token,

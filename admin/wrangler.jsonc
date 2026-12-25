@@ -11,6 +11,8 @@
   "observability": { "enabled": true },
   "preview_urls": false,
   "workers_dev": false,
+  // Changes go to the site by themselves (worker/autopublish.js).
+  "triggers": { "crons": ["* * * * *"] },
   "routes": [
     { "pattern": "admin.blessyourpawspuppies.com", "custom_domain": true }
   ],
@@ -34,6 +36,8 @@
     "SITE_URL": "https://blessyourpawspuppies.com",
     "GITHUB_REPO": "alexharper24/blessyourpaws-website-repo",
     "GITHUB_BRANCH": "main",
+    // "on" sends saves to the site by themselves. Read the waiting changes before turning it on.
+    "AUTO_PUBLISH": "off",
     // The Zero Trust team, renamed to blessyourpaws on 2026-10-16. ACCESS_AUD is the audience of
     // the "Bless Your Paws editor" Access application, created 2026-10-16. Without both, nobody gets in.
     "ACCESS_TEAM_DOMAIN": "blessyourpaws",

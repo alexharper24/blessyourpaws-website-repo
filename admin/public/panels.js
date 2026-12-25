@@ -4,6 +4,7 @@ import {
   $, $$, api, ask, box, cash, close, closeAll, day, dirty, drop, esc, fld, isOpen, onceId, open, opt, plural, post, saving, seg, tag, toast, todayHere, top, usd, values,
 } from './ui.js?v=4';
 import { photoBox, pic } from './photos.js?v=4';
+import { videoBox } from './video.js?v=4';
 import {
   adult, breedNames, breedOf, breedRec, docs, g, kids, litter, litters, load, next, pair, parents, puppy, review, nameOf,
 } from './state.js?v=4';
@@ -41,7 +42,7 @@ export function openRecord(kind, key) {
 export function editPuppy(key) {
   const rec = puppy(key); const p = rec.doc;
   const l = litter(p.litter); const ld = l.doc; const wait = puppyWaits(p);
-  let ph;
+  let ph; let vid;
   open({
     small: `${breedOf(ld).name}, ${p.sex.toLowerCase()}`, title: p.name,
     body: `${wait ? `<p class="say w">${esc(wait)}.</p>` : ''}<div class="cols"><div>
@@ -51,22 +52,26 @@ export function editPuppy(key) {
         <div class="g2">${fld('price', 'Price', p.price ?? '', `${cash} placeholder="${ld.price} from the litter"`)}${fld('cash_price', 'Cash price', p.cash_price ?? '', `${cash} placeholder="${ld.cash_price} from the litter"`)}</div>
         <p class="hint">Leave both empty to use the litter’s price. The deposit is ${usd(ld.deposit)}.</p>`)}
       ${box('Family', `<p>One of ${plural(kids(p.litter).length, 'puppy', 'puppies')} in ${link('litter', l.key, `${pair(ld)}’s litter`)}, born ${day(ld.born)}.</p>
-        <p>Mom ${link('parent', ld.dam, nameOf(ld.dam))}</p><p>Dad ${link('parent', ld.sire, nameOf(ld.sire))}</p>`)}
+        <p>Mom ${link('parent', ld.dam, nameOf(ld.dam))}</p><p>Dad ${link('parent', ld.sire, nameOf(ld.sire))}</p>`)}${box('Video', '<div data-vid></div>')}
       </div><div>${box('Photos', '<div data-ph></div>')}</div></div>`,
     foot: foot(p.photos.length ? (wait ? '' : `<a class="btn t" href="${esc(g.S.site)}/puppy-${esc(key)}" target="_blank" rel="noopener">View on the site</a>`) : '<button type="button" class="btn t" data-do="remove">Added by mistake</button>', cancel + main('Save')),
-    read: (el) => ({ ...values(el), ph: ph.key() }),
+    read: (el) => ({ ...values(el), ph: ph.key(), vid: vid.key() }),
     bind(el, me) {
+      vid = videoBox($('[data-vid]', el), { name: p.video, site: g.S.site, byHand: key === 'eden' && !p.video });
       ph = photoBox($('[data-ph]', el), { stems: p.photos, shown: p.page_photos, focus: p.focus || {}, name: p.name });
-      me.end = ph.end;
+      me.end = () => { ph.end(); vid.end(); };
+      me.hold = () => vid.working();
       on(el, 'save', () => saving(me, 'Saving…', async () => {
         const v = values(el);
         need(v.name.trim(), 'Give the puppy a name first.');
         need(!ph.working(), 'The photos are still getting ready. One moment.');
+        need(!vid.working(), 'The video is still getting ready. Wait for it, or press Stop.');
         need(!!v.price.trim() === !!v.cash_price.trim(), 'Fill in both prices, or leave both empty.');
         const sent = await ph.send('puppies', key, me.say);
         need(!sent.failed, `${plural(sent.failed, 'photo')} did not send. ${sent.why} Press Save to try again.`);
+        const video = await vid.send(key, me.say);
         me.say('Saving…');
-        const r = await post(`/api/puppies/${encodeURIComponent(key)}`, { ...v, ...ph.fields(p.photos), version: rec.version });
+        const r = await post(`/api/puppies/${encodeURIComponent(key)}`, { ...v, ...ph.fields(p.photos), video, version: rec.version });
         await saved(`${r.record.doc.name} saved. ${next()}`);
       }));
       on(el, 'remove', async () => {
@@ -512,7 +517,7 @@ export function changes(refresh) {
     if (!r || r.error) { list.innerHTML = `<p class="empty">${esc(r ? r.error : 'Checking…')}</p>`; return; }
     const stop = [...(r.missing.length ? ['Some photos could not be found.'] : []), ...r.broken];
     list.innerHTML = `${stop.length ? `<p class="say w">Nothing can go to the site yet. ${esc(stop.join(' '))}</p>` : ''}${r.changes.map((c) => `<div class="li"><div class="txt">${esc(c.what)}</div>${c.key ? `<button type="button" class="btn s" data-undo="${esc(JSON.stringify([c.file, c.key]))}" aria-label="Undo ${esc(c.what)}">Undo</button>` : ''}</div>`).join('') || '<p class="empty">Nothing is waiting. The site matches what is here.</p>'}`;
-    $('[data-h]', me.el).textContent = r.changes.length ? (g.auto ? 'These go to the site by themselves about two minutes after the last change.' : 'These stay here until you press Send now.') : '';
+    $('[data-h]', me.el).textContent = r.changes.length ? (g.auto ? 'These go to the site by themselves about two minutes after your last change.' : 'These stay here until you press Send now.') : '';
     if (!me.busy) $('[data-do=send]', me.el).disabled = !(r.changes.length || r.photos) || stop.length > 0;
   };
   refresh().then(draw);

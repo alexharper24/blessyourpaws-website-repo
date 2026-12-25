@@ -22,4 +22,11 @@ python3 scripts/encode_uploads.py
 echo "=== pages"
 python3 scripts/scaffold.py
 
+echo "=== build stamp"
+# Which commit this build is, at /build.json, so the editor can tell whether a publish reached
+# the site (admin/worker/livecheck.js).
+SHA="${WORKERS_CI_COMMIT_SHA:-$(git rev-parse HEAD 2>/dev/null || echo unknown)}"
+printf '{"commit": "%s", "built_at": "%s"}\n' "$SHA" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > build.json
+cat build.json
+
 echo "=== done"

@@ -17,7 +17,7 @@
  */
 import { checkout } from "./checkout.js";
 import { webhook } from "./webhook.js";
-import { video } from "./video.js";
+import { video, ownerVideo } from "./video.js";
 
 export default {
   async fetch(request, env, ctx) {
@@ -29,6 +29,8 @@ export default {
 
     // Puppy videos, served with byte ranges so an iPhone will play them (video.js).
     if (url.pathname.startsWith("/img/video/")) return video(request, env);
+    // The same for one the owner added, which lives in R2 (admin/worker/videos.js).
+    if (url.pathname.startsWith("/video/")) return ownerVideo(request, env);
 
     // Not built yet. A 404 rather than a placeholder page, so nothing suggests there is
     // something here to find.

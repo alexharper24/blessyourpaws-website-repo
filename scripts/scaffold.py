@@ -2837,20 +2837,27 @@ def video_slide(slug, name):
     <video> on the tap, and its thumbnail. ("", "") when the puppy has no video. Without
     JavaScript the link opens the file itself. The poster is the page's first image, so it
     loads at once; the video loads only on the tap."""
+    own = PUP.get(slug, {}).get("video")   # added in the editor, served from R2 (worker/video.js)
     stem = PUPPY_VIDEOS.get(slug)
-    if not stem:
+    if own:
+        mp4, poster, small = f"/video/{own}.mp4", f"/video/{own}.jpg", f"/video/{own}.jpg"
+        sets, dims = "", 'width="1080" height="720"'
+    elif stem:
+        d = f"img/video/{stem}"
+        mp4 = f"{d}.mp4{asset_v(d + '.mp4')}"
+        poster = f"{d}-poster.jpg{asset_v(d + '-poster.jpg')}"
+        small = f"{d}-poster-640.webp{asset_v(d + '-poster-640.webp')}"
+        sets = (f'srcset="{small} 640w, {d}-poster-1280.webp{asset_v(d + "-poster-1280.webp")} 1280w" '
+                f'sizes="{PUPPY_HERO_SIZES}" ')
+        dims = 'width="1280" height="720"'
+    else:
         return "", ""
-    d = f"img/video/{stem}"
-    mp4 = f"{d}.mp4{asset_v(d + '.mp4')}"
-    srcset = (f"{d}-poster-640.webp{asset_v(d + '-poster-640.webp')} 640w, "
-              f"{d}-poster-1280.webp{asset_v(d + '-poster-1280.webp')} 1280w")
     slide = (f'        <a class="video-tap is-on" href="{mp4}" data-puppy="{slug}" '
              f'aria-label="Play a video of {name}, no sound">'
-             f'<img src="{d}-poster.jpg{asset_v(d + "-poster.jpg")}" srcset="{srcset}" '
-             f'sizes="{PUPPY_HERO_SIZES}" width="1280" height="720" alt="" fetchpriority="high" decoding="sync">'
+             f'<img src="{poster}" {sets}{dims} alt="" fetchpriority="high" decoding="sync">'
              f'<span class="play" aria-hidden="true"></span></a>')
     thumb = (f'        <button aria-current="true" aria-label="Video" class="vthumb">'
-             f'<img src="{d}-poster-640.webp{asset_v(d + "-poster-640.webp")}" alt="" loading="lazy">'
+             f'<img src="{small}" alt="" loading="lazy">'
              f'<span class="play" aria-hidden="true"></span></button>')
     return slide, thumb
 

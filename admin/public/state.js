@@ -40,4 +40,4 @@ export function breedNames() {
   return out.sort();
 }
 /** What a save says next, in one short sentence. */
-export const next = () => (g.auto ? 'On the site in about two minutes.' : 'Send it to the site from Changes.');
+export const next = () => (g.auto ? 'It goes to the site by itself in a few minutes.' : 'Send it to the site from Changes.');

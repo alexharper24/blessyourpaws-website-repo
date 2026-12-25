@@ -192,21 +192,39 @@ function nav() {
   $('#siteLink').href = g.S.site;
 }
 function status() {
-  const r = g.pend; const n = r ? r.changes?.length || (r.photos ? 1 : 0) : 0;
+  const r = g.pend; const l = g.live; const n = r ? r.changes?.length || (r.photos ? 1 : 0) : 0;
   let dot = ''; let say = 'Checking the site…';
-  if (r?.error) { dot = 'b'; say = r.notSetUp ? 'Sending to the site is not set up.' : 'Could not check the site. Your work is saved here.'; }
-  else if (r && (r.missing.length || r.broken.length)) { dot = 'b'; say = 'Something needs fixing before the site can update. Open Changes.'; }
-  else if (r && n) { dot = 'w'; say = `${plural(n, 'change')} saved. ${g.auto ? 'On the site in about two minutes.' : 'Open Changes to send.'}`; }
+  if (r?.notSetUp) [dot, say] = ['b', 'Sending to the site is not set up.'];
+  else if (r && !r.error && (r.missing.length || r.broken.length)) [dot, say] = ['b', 'Something needs fixing before the site can update. Open Changes.'];
+  else if (l?.failed) [dot, say] = ['b', 'The last try did not reach the site. Your work is saved, and it tries again every ten minutes.'];
+  else if (l?.sending) [dot, say] = ['w', 'Sending your changes to the site…'];
+  else if (l?.waiting && (n || !r)) [dot, say] = ['w', `${n ? plural(n, 'change') : 'Your work is'} saved. It goes to the site by itself in about two minutes.`];
+  else if (r?.error) [dot, say] = ['b', 'Could not check the site. Your work is saved here.'];
+  else if (n) [dot, say] = ['w', `${plural(n, 'change')} saved. Open Changes to send.`];
+  else if (l?.site === 'missing') [dot, say] = ['b', 'The site did not take the last update. Tell Alex.'];
+  else if (l?.site === 'building') [dot, say] = ['w', 'Sent. The site is updating now, usually in a minute or two.'];
   else if (r) say = 'The site is up to date.';
-  if (g.said) { const s = g.said(r, n); if (s) [dot, say] = s; }
-  $('#status').innerHTML = `<span class="dot ${dot}"></span><span>${esc(say)}</span>`;
+  const html = `<span class="dot ${dot}"></span><span>${esc(say)}</span>`;
+  if ($('#status').innerHTML !== html) $('#status').innerHTML = html;
 }
-let asked = 0;
-async function refresh() {
-  const n = ++asked; let r;
-  try { r = await api('/api/publish'); } catch (err) { r = { error: err.message }; }
-  if (n === asked) { g.pend = r; status(); }
+let asked = 0; let timer;
+/** What is waiting, then where it has got to. Asks again on its own while something is on its way. */
+async function refresh(full = true) {
+  const n = ++asked; const was = g.live;
+  clearTimeout(timer);
+  try { g.live = await api('/api/status'); } catch { /* the next look will do */ }
+  const moved = was && g.live && (was.waiting !== g.live.waiting || was.sending !== g.live.sending);
+  if (n === asked) status();
+  if (full || moved || !g.pend) {
+    let r;
+    try { r = await api('/api/publish'); } catch (err) { r = { error: err.message }; }
+    if (n !== asked) return;
+    g.pend = r; status();
+  }
+  const l = g.live;
+  if (n === asked && l && (l.waiting || l.sending || l.failed || l.site === 'building')) timer = setTimeout(() => (document.hidden ? null : refresh(false)), 15000);
 }
+document.addEventListener('visibilitychange', () => { if (!document.hidden && g.S) refresh(); });
 
 let drawn = 0;
 async function render() {

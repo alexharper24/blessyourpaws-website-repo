@@ -210,7 +210,7 @@ export async function publish(env, who) {
   await db(env).run(
     "UPDATE publishes SET finished_at = ?, outcome = 'cut off' WHERE finished_at IS NULL AND started_at <= ?", [NOW(), limit]);
   const running = await db(env).all('SELECT id FROM publishes WHERE finished_at IS NULL AND started_at > ?', [limit]);
-  if (running.length) return { ok: false, code: 409, error: 'A publish is already running. Give it a moment.' };
+  if (running.length) return { ok: false, code: 409, running: true, error: 'A publish is already running. Give it a moment.' };
 
   const p = await plan(env);
   if (p.missing.length) {
@@ -261,6 +261,8 @@ export async function publish(env, who) {
   } catch (err) {
     await db(env).run("UPDATE publishes SET finished_at = ?, outcome = 'failed', summary_json = ? WHERE id = ?",
       [NOW(), JSON.stringify({ ...summary, error: String(err.message || err) }), id]);
+    // Someone else's commit landed first. Nothing is lost, and trying again starts from it.
+    if (/PATCH .*: (409|422)/.test(String(err.message))) return { ok: false, code: 409, moved: true, error: 'The site was being updated at the same moment. Try again.' };
     return { ok: false, code: 502, error: `The site was not updated: ${err.message || err}` };
   }
 }

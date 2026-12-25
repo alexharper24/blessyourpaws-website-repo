@@ -16,7 +16,7 @@ export const onceId = () => Array.from(crypto.getRandomValues(new Uint8Array(12)
 export async function api(path, opts = {}) {
   let res;
   try {
-    const raw = opts.body instanceof Blob;
+    const raw = opts.body instanceof Blob || opts.body instanceof FormData;
     res = await fetch(path, {
       method: opts.method || 'GET',
       headers: opts.body !== undefined && !raw ? { 'Content-Type': 'application/json' } : (opts.headers || {}),
@@ -137,7 +137,7 @@ export function open(def) {
   $('.drawer', el).focus({ preventScroll: true });
   return p;
 }
-export const dirty = (p) => !p.gone && JSON.stringify(p.read(p.el)) !== p.snap;
+export const dirty = (p) => !p.gone && ((p.hold && p.hold()) || JSON.stringify(p.read(p.el)) !== p.snap);
 
 /** Take the top panel away without asking. For after a save. */
 export function drop() {

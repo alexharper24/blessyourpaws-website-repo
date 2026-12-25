@@ -39,3 +39,6 @@ source-files/
 
 # font extracted from the PDF by scripts/renumber_pdf_footers.py, regenerated on demand
 scripts/_extracted-*.ttf
+
+# Written by scripts/ci-build.sh, naming the commit a build came from
+build.json

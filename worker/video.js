@@ -37,3 +37,41 @@ export async function video(request, env) {
   headers.set("Content-Length", String(end - start + 1));
   return new Response(request.method === "HEAD" ? null : buf.slice(start, end + 1), { status: 206, headers });
 }
+
+/**
+ * /video/<name>.mp4 and its .jpg poster, straight from the bucket. The bucket also holds photos
+ * that are not on the site yet, so only this one shape of name under video/ is ever read.
+ */
+export async function ownerVideo(request, env) {
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return new Response("Method not allowed", { status: 405, headers: { Allow: "GET, HEAD" } });
+  }
+  const m = /^\/video\/([a-z0-9-]+\.(mp4|jpg))$/.exec(new URL(request.url).pathname);
+  const key = m && `video/${m[1]}`;
+  const head = key && await env.FILES.head(key);
+  if (!head) return new Response("Not found", { status: 404 });
+  const size = head.size;
+  const headers = new Headers({
+    "Content-Type": m[2] === "mp4" ? "video/mp4" : "image/jpeg",
+    "Accept-Ranges": "bytes",
+    "X-Content-Type-Options": "nosniff",
+    // A new video gets a new name, so a cached copy can never go stale.
+    "Cache-Control": "public, max-age=31536000, immutable",
+  });
+  const r = /^bytes=(\d*)-(\d*)$/.exec(request.headers.get("Range") || "");
+  let start = 0, end = size - 1, status = 200;
+  if (r && (r[1] !== "" || r[2] !== "")) {
+    status = 206;
+    if (r[1] === "") start = Math.max(0, size - Number(r[2]));
+    else { start = Number(r[1]); if (r[2] !== "") end = Math.min(Number(r[2]), size - 1); }
+    if (start >= size || start > end) {
+      headers.set("Content-Range", `bytes */${size}`);
+      return new Response(null, { status: 416, headers });
+    }
+    headers.set("Content-Range", `bytes ${start}-${end}/${size}`);
+  }
+  headers.set("Content-Length", String(end - start + 1));
+  if (request.method === "HEAD") return new Response(null, { status, headers });
+  const obj = await env.FILES.get(key, { range: { offset: start, length: end - start + 1 } });
+  return obj ? new Response(obj.body, { status, headers }) : new Response("Not found", { status: 404 });
+}
