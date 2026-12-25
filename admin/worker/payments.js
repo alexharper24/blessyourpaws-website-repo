@@ -33,7 +33,7 @@ function textToB64(text) {
 }
 
 /** Commit one puppy's status to data/puppies.json at the head of the branch. */
-async function commitStatus(env, slug, status, message) {
+async function commitStatus(env, slugs, status, message) {
   const path = FILES.puppies;
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const cur = await gh(env, `/contents/${path}?ref=${encodeURIComponent(env.GITHUB_BRANCH)}`);
@@ -41,7 +41,7 @@ async function commitStatus(env, slug, status, message) {
     const list = JSON.parse(text);
     // Only rewrite a file this code would have written byte for byte, so the commit is one line.
     if (dump(list) !== text) throw new Error('data/puppies.json is not in the editor\'s format; not touching it');
-    const rec = list.find((p) => p.slug === slug);
+    const rec = list.find((p) => slugs.includes(p.slug));
     if (!rec) return { commit: null, note: 'not in the published file yet' };
     if (rec.status === status) return { commit: null, note: 'already on the site' };
     rec.status = status;
@@ -60,15 +60,24 @@ async function commitStatus(env, slug, status, message) {
   throw new Error('data/puppies.json kept changing; gave up after three tries');
 }
 
+/** The puppy a payment names. Its page address may have changed since the family opened it. */
+async function findPuppy(env, slug) {
+  const [row] = await db(env).all(
+    `SELECT key FROM records WHERE file = 'puppies' AND (key = ?1 OR EXISTS
+       (SELECT 1 FROM json_each(doc, '$.former') WHERE value = ?1)) ORDER BY key = ?1 DESC`, [slug]);
+  return row ? getRecord(env, 'puppies', row.key) : null;
+}
+
 /**
  * @param {{slug: string, pay: string, session: string, live: boolean}} p
  * @returns what happened, for the email and the webhook's log. Never throws for a
  *   payment it cannot apply; it says so instead, so the owner is told.
  */
-export async function paymentCleared(env, { slug, pay, session, live }) {
+export async function paymentCleared(env, { slug: paid, pay, session, live }) {
   const target = TARGET[pay];
-  let rec;
-  try { rec = await getRecord(env, 'puppies', slug); } catch { return { outcome: 'unknown-puppy' }; }
+  const rec = await findPuppy(env, paid);
+  if (!rec) return { outcome: 'unknown-puppy' };
+  const slug = rec.key;
   const name = rec.doc.name;
   const was = rec.doc.status;
   if (!target) return { outcome: 'no-change', name, was };
@@ -99,7 +108,7 @@ export async function paymentCleared(env, { slug, pay, session, live }) {
 
   if (!env.GITHUB_TOKEN) return { outcome: 'marked-not-published', name, was, now: target, error: 'no GitHub token' };
   try {
-    const c = await commitStatus(env, slug, target,
+    const c = await commitStatus(env, [slug, ...(rec.doc.former || [])], target,
       `Mark ${name} ${target} after a Stripe ${pay === 'full' ? 'full payment' : 'deposit'}\n\nFrom the payment webhook${live ? '' : ' (TEST MODE)'}. Only this puppy's status changed.`);
     if (c.commit) await audit(env, { action: 'publish', detail: `${c.commit.slice(0, 7)}: ${name} ${target} (stripe)`, actor: 'stripe' });
     return { outcome: 'marked', name, was, now: target, commit: c.commit, note: c.note };

@@ -7,10 +7,12 @@ import { setup, checks, who, ACTOR, read } from './test-support.mjs';
 import { nodeDb } from './lib/db.mjs';
 import { exportAll } from './lib/files.mjs';
 import * as S from './worker/store.js';
+import { plusDays } from './public/rules.js';
 import { pending, publish, undo } from './worker/publish.js';
 
 const { check, done } = checks();
-const NEW = { dam: 'troy', sire: 'bip-finch', born: '2027-02-01', home: '2027-03-29', size: '15 to 24 lbs' };
+const BORN = plusDays(new Date().toISOString().slice(0, 10), -3);
+const NEW = { dam: 'troy', sire: 'bip-finch', born: BORN, home: plusDays(BORN, 56), size: '15 to 24 lbs' };
 const refused = async (fn) => { try { await fn(); return null; } catch (e) { return e.message; } };
 const doc = async (t, file, key) => (await S.getRecord(t.env, file, key)).doc;
 const put = (t, file, key, d) => t.sqlite.prepare('UPDATE records SET doc = ? WHERE file = ? AND key = ?').run(JSON.stringify(d), file, key);
@@ -19,17 +21,17 @@ const put = (t, file, key, d) => t.sqlite.prepare('UPDATE records SET doc = ? WH
 {
   const t = await setup();
   const last = (await S.all(t.env, 'litters')).pop().doc;
+  check('a hidden breed is refused', /breed/.test(await refused(() => S.createLitter(t.env, { ...NEW, breed: 'havapoo' }, ACTOR))));
   const l = await S.createLitter(t.env, NEW, ACTOR);
   check('with one active breed the litter takes it by slug', l.doc.breed === 'munchkin-bernedoodle', l.doc.breed);
   check('and starts at that breed\'s newest prices', l.doc.price === last.price && l.doc.deposit === last.deposit, l.doc);
   check('an outside stud is not called ours', /^Troy, our .*, and Bip Finch, a Cavalier/.test(l.doc.parents_phrase), l.doc.parents_phrase);
-  check('a hidden breed is refused', /breed/.test(await refused(() => S.createLitter(t.env, { ...NEW, breed: 'havapoo' }, ACTOR))));
 
   put(t, 'breeds', 'havapoo', { ...await doc(t, 'breeds', 'havapoo'), status: 'active' });
   const again = await S.createLitter(t.env, NEW, ACTOR);
   check('with two active, the same parents keep their breed', again.doc.breed === 'munchkin-bernedoodle', again.doc.breed);
   const troy = await doc(t, 'adults', 'troy');
-  t.sqlite.prepare("INSERT INTO records VALUES ('adults', 'coco', ?, 9, 1, 'now', 't')").run(JSON.stringify({ ...troy, slug: 'coco', name: 'Coco' }));
+  t.sqlite.prepare("INSERT INTO records VALUES ('adults', 'coco', ?, 9, 1, 'now', 't')").run(JSON.stringify({ ...troy, slug: 'coco', name: 'Coco', breed: 'Goldendoodle' }));
   const pair = { ...NEW, dam: 'coco' };
   check('new parents have to say which', /Choose which breed/.test(await refused(() => S.createLitter(t.env, pair, ACTOR))));
   check('a breed with no usual price needs one typed', /needs a price/.test(await refused(() => S.createLitter(t.env, { ...pair, breed: 'havapoo' }, ACTOR))));

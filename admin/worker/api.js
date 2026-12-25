@@ -1,11 +1,14 @@
 // The editor's API. Every route is behind Cloudflare Access and the people table (index.js).
 //
 //   GET  /api/state                       everything the screens show, in one call
-//   POST /api/puppies                     add a puppy to a current litter
+//   POST /api/puppies                     add a puppy to a litter, or start the litter with it
 //   POST /api/puppies/<slug>              edit, change status, or reorder photos
 //   POST /api/litters                     start a litter
 //   POST /api/litters/<slug>              edit, or move to past litters
-//   POST /api/adults/<slug>               edit a parent
+//   POST /api/litters/<slug>/puppies      name the puppies, a whole litter in one save
+//   POST /api/adults[/<slug>]             add or edit a parent
+//   POST /api/breeds[/<slug>]             add or edit a breed
+//   POST /api/settings                    go-home weeks
 //   POST /api/reviews                     add a review
 //   POST /api/reviews/<key>               edit, hide or show
 //   POST /api/move                        { file, key, dir } reorder within a file
@@ -37,17 +40,18 @@ function admin(who) {
 export async function handleApi(request, env, url, who) {
   const method = request.method;
   const parts = url.pathname.replace(/^\/api\/?/, '').split('/').filter(Boolean);
-  const [what, id] = parts;
+  const [what, id, sub] = parts;
   const actor = who.email;
   const send = (rec) => json({ ok: true, record: rec });
 
   if (what === 'state' && method === 'GET') {
     const [puppies, litters, adults, reviews, breeds] = await Promise.all(
       ['puppies', 'litters', 'adults', 'reviews', 'breeds'].map((f) => S.all(env, f)));
+    const settings = await S.getSettings(env);
     return json({
       me: { email: who.email, name: who.person.display_name, admin: !!who.person.is_admin, dev: who.dev },
       site: env.SITE_URL,
-      puppies, litters, adults, reviews, breeds,
+      puppies, litters, adults, reviews, breeds, settings,
       uploads: await photoUrls(env),
       publishReady: !!env.GITHUB_TOKEN,
     });
@@ -55,8 +59,11 @@ export async function handleApi(request, env, url, who) {
 
   if (method === 'POST') {
     if (what === 'puppies') return send(id ? await S.updatePuppy(env, id, await body(request), actor) : await S.createPuppy(env, await body(request), actor));
+    if (what === 'litters' && sub === 'puppies') return json({ ok: true, ...await S.addPuppies(env, id, await body(request), actor) });
     if (what === 'litters') return send(id ? await S.updateLitter(env, id, await body(request), actor) : await S.createLitter(env, await body(request), actor));
-    if (what === 'adults' && id) return send(await S.updateAdult(env, id, await body(request), actor));
+    if (what === 'adults') return send(id ? await S.updateAdult(env, id, await body(request), actor) : await S.createAdult(env, await body(request), actor));
+    if (what === 'breeds') return send(id ? await S.updateBreed(env, id, await body(request), actor) : await S.createBreed(env, await body(request), actor));
+    if (what === 'settings') return json({ ok: true, settings: await S.updateSettings(env, await body(request), actor) });
     if (what === 'reviews') return send(id ? await S.updateReview(env, id, await body(request), actor) : await S.createReview(env, await body(request), actor));
     if (what === 'move') {
       const b = await body(request);

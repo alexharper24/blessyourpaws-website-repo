@@ -11,10 +11,10 @@
 -- NO BUYER DATA. A puppy is available, reserved or adopted. Who reserved or adopted her is
 -- not stored here, and there is no table for it.
 --
--- NO DELETES. Nothing in the editor removes a puppy, a litter, a parent, a review or a photo.
--- A review can be hidden and a litter can be moved to past litters. The one exception is a
--- record created since the last publish, which Undo can take away again because the site
--- never had it.
+-- NO DELETES. Nothing in the editor removes a photo, or a puppy, litter, parent or review the
+-- site has shown. A review can be hidden and a litter can be moved to past litters. The two
+-- exceptions never reached a page: a record created since the last publish, which Undo can take
+-- away, and a puppy added by mistake that never had a photo.
 
 CREATE TABLE IF NOT EXISTS people (
   email        TEXT PRIMARY KEY COLLATE NOCASE,
@@ -74,4 +74,49 @@ CREATE TABLE IF NOT EXISTS publishes (
   started_at   TEXT NOT NULL,
   finished_at  TEXT,
   outcome      TEXT
+);
+
+-- Editor version 2 (migrations/003-editor-v2.sql).
+
+-- One row per save that creates something, named by the form that sent it, written in the same
+-- batch. A double tap or a retry finds the row and gets the first save's record back.
+CREATE TABLE IF NOT EXISTS once (
+  id          TEXT PRIMARY KEY,
+  file        TEXT NOT NULL,
+  key         TEXT NOT NULL,
+  created_at  TEXT NOT NULL
+);
+
+-- What the Settings screen holds. No row means the default in worker/store.js.
+CREATE TABLE IF NOT EXISTS settings (
+  name        TEXT PRIMARY KEY,
+  value       TEXT NOT NULL,
+  updated_at  TEXT NOT NULL,
+  updated_by  TEXT NOT NULL
+);
+
+-- A puppy's video, kept in R2 under video/ and never sent to GitHub.
+CREATE TABLE IF NOT EXISTS videos (
+  name        TEXT PRIMARY KEY,
+  owner_key   TEXT NOT NULL,
+  bytes       INTEGER NOT NULL,
+  created_at  TEXT NOT NULL,
+  created_by  TEXT NOT NULL
+);
+
+-- The publish timer's place (worker/autopublish.js). One row, id 1.
+CREATE TABLE IF NOT EXISTS auto_publish (
+  id                INTEGER PRIMARY KEY CHECK (id = 1),
+  seen_audit_id     INTEGER NOT NULL DEFAULT 0,
+  last_published_at TEXT,
+  last_error        TEXT,
+  last_error_at     TEXT
+);
+
+-- Whether a publish reached the site (worker/livecheck.js). One row per publish looked at.
+CREATE TABLE IF NOT EXISTS live_checks (
+  publish_id  INTEGER PRIMARY KEY,
+  state       TEXT NOT NULL,
+  checked_at  TEXT NOT NULL,
+  retry_sha   TEXT
 );

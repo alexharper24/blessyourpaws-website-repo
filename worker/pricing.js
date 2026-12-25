@@ -6,7 +6,8 @@ export const PAYS = ["deposit", "full", "balance"];
 
 /** What to charge, or a reason to refuse. Pure, so the amounts can be tested. */
 export function plan(prices, slug, pay) {
-  const p = prices.puppies[slug];
+  // `moved` holds the address a puppy had before she was named.
+  const p = prices.puppies[slug] || prices.puppies[(prices.moved || {})[slug]];
   if (!p || !PAYS.includes(pay)) return { error: 404 };
   if (p.status === "adopted") return { error: 409, puppy: p };
   if ((pay === "deposit" || pay === "full") && p.status !== "available") return { error: 409, puppy: p };

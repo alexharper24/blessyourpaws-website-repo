@@ -4,12 +4,14 @@
 
 import { setup, checks, who, ACTOR, read } from './test-support.mjs';
 import * as S from './worker/store.js';
+import { plusDays } from './public/rules.js';
 import { pending, publish, undo } from './worker/publish.js';
 
 const { check, done } = checks();
 const what = (r) => (r.changes || []).map((c) => c.what);
 const usd = (n) => `$${n.toLocaleString('en-US')}`;
-const LITTER = { dam: 'troy', sire: 'bip-finch', born: '2027-02-01', home: '2027-03-29', size: '15 to 24 lbs' };
+const BORN = plusDays(new Date().toISOString().slice(0, 10), -3);
+const LITTER = { dam: 'troy', sire: 'bip-finch', born: BORN, home: plusDays(BORN, 56), size: '15 to 24 lbs' };
 
 // A published puppy that carries its own price, whatever the data holds on the day.
 async function withPricedPuppy() {

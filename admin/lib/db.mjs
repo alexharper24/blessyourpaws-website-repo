@@ -6,6 +6,14 @@ export function nodeDb(database) {
   return {
     async all(sql, params = []) { return database.prepare(sql).all(...params); },
     async run(sql, params = []) { return database.prepare(sql).run(...params); },
+    async batch(list) {
+      database.exec('BEGIN');
+      try {
+        const out = list.map(([sql, params = []]) => database.prepare(sql).run(...params));
+        database.exec('COMMIT');
+        return out;
+      } catch (err) { database.exec('ROLLBACK'); throw err; }
+    },
   };
 }
 
@@ -16,5 +24,7 @@ export function d1Db(DB) {
       return r.results || [];
     },
     async run(sql, params = []) { return DB.prepare(sql).bind(...params).run(); },
+    // All of them or none of them: D1 runs a batch as one transaction. [[sql, params], ...]
+    async batch(list) { return DB.batch(list.map(([sql, params = []]) => DB.prepare(sql).bind(...params))); },
   };
 }

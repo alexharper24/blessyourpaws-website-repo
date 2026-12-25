@@ -119,7 +119,9 @@ def _data(name):
     with open(f"data/{name}.json", encoding="utf-8") as fh:
         return json.load(fh)
 
-LITTERS = _data("litters")
+# An expected litter (or one that did not happen) has no birth date and nothing to show, so the
+# site is built as if it were not there. Its puppies only exist once its birth is recorded.
+LITTERS = [l for l in _data("litters") if l["status"] in ("current", "past")]
 PUPPIES = _data("puppies")
 ADULTS = {a["slug"]: a for a in _data("adults")}
 REVIEWS = [r for r in _data("reviews") if not r.get("hidden")]
@@ -148,6 +150,9 @@ def of_guide_breed(litter):
     return breed_of(litter)["slug"] == GUIDE_BREED
 
 ACTIVE_BREEDS = [b for b in BREEDS if b["status"] == "active"]
+# Coming soon: a page with its words and photo, and a waitlist choice, before the first litter.
+COMING_BREEDS = [b for b in BREEDS if b["status"] == "coming" and b["slug"] != "doberman-pinscher"
+                 and b["intro"] and b["photo"]]
 # A past litter's pages retire (301 to /puppies, out of the sitemap). Its photographs
 # stay in the gallery. Nothing in the data is ever removed.
 CURRENT_LITTERS = [l for l in LITTERS if l["status"] == "current" and breed_of(l)["status"] == "active"]
@@ -179,11 +184,11 @@ def _fmt_date(iso):
             "September", "October", "November", "December"][m - 1] + f" {d}, {y}"
 
 # Every puppy of every current litter, in data order, as the tuples the templates use.
-# A puppy is published once it has a photograph: one added in the editor waits until then.
+# A puppy is published once it has a photograph and a color: one added in the editor waits.
 # PUBLISHED is every breed, for the pages that serve the whole site (home, application, gallery,
 # signing, checkout). MUNCHKINS is the guide breed alone, for /puppies and the guides.
 PUBLISHED = [(p["slug"], p["name"], p["sex"], p["color"], p["note"])
-             for p in PUPPIES if p["litter"] in _current and p["photos"]]
+             for p in PUPPIES if p["litter"] in _current and p["photos"] and p["color"]]
 MUNCHKINS = [m for m in PUBLISHED if of_guide_breed(LITTER[PUP[m[0]]["litter"]])]
 # Puppies that are spoken for. ADOPTED means adopted by a family, whether or not the puppy
 # has gone home yet, so no copy may say either way (Shiloh went home 2026-09-28, Tirzah goes
@@ -2688,7 +2693,7 @@ def footer():
       <div class="footer-col"><h3>Our puppies</h3><ul>
         <li><a href="puppies.html">All available puppies</a></li>
         <li><a href="{'munchkin-bernedoodles.html' if SHOW_DOBERMANS else 'puppies.html'}">Munchkin Bernedoodles</a></li>{"".join(f"""
-        <li><a href="{listing(b)}.html">{b['plural']}</a></li>""" for b in OTHER_BREEDS)}
+        <li><a href="{listing(b)}.html">{b['plural']}{'' if b in OTHER_BREEDS else ', coming soon'}</a></li>""" for b in OTHER_BREEDS + COMING_BREEDS)}
 {dob('        <li><a href="dobermans.html">Doberman Pinschers</a></li>')}
         <li><a href="what-is-a-munchkin-bernedoodle.html">What is a Munchkin Bernedoodle?</a></li>
         <li><a href="gallery.html">Photo gallery</a></li>
@@ -2908,6 +2913,11 @@ def srcset_for(stem):
     return ", ".join(f"img/r/{stem}-{w}.webp{asset_v(f'img/r/{stem}-{w}.webp')} {w}w"
                      for w in have)
 
+# Where the face is in a photo, set by the owner (2026-12-25): {stem: [x, y]} on a puppy and
+# [x, y] on a parent, in whole percents. A photo nobody set keeps the stylesheet's own crop.
+FOCUS = {stem: at for p in PUPPIES for stem, at in p.get("focus", {}).items()}
+FOCUS.update({a["photo"]: a["focus"] for a in ADULTS.values() if a.get("focus") and a["photo"]})
+
 def img_tag(stem, folder="puppies", cls="", alt="", lazy=True, hidden=False,
             sizes="(max-width:900px) 94vw, 58vw", priority=False):
     q = chr(34)
@@ -2921,6 +2931,8 @@ def img_tag(stem, folder="puppies", cls="", alt="", lazy=True, hidden=False,
     parts.append(f'src={q}img/{folder}/{stem}.jpg'
                  f'{asset_v(f"img/{folder}/{stem}.jpg")}{q}')
     parts.append(f'alt={q}{alt}{q}')
+    if stem in FOCUS:
+        parts.append("style=%sobject-position:%d%% %d%%%s" % (q, *FOCUS[stem], q))
     if priority:
         # the largest-contentful candidate: eager, and flagged so the browser fetches it
         # ahead of the other images competing for the same connection
@@ -3003,7 +3015,7 @@ def dob_meet_card_html():
         '<span class="own-line"><a href="dobermans.html">See the litter</a>.</span></p>'
         '</div>')
 
-def dog_row(stem, name, breed, reg, story, health, links, qr=None, qr_num=None,
+def dog_row(stem, name, breed, reg, story, health, links, qr=None, qr_num=None, ours=True,
             first=False):
     """Full-width dog row: big photo, story, a testing block with the real records
     linked, and a QR to the OFA page. Mirrors the Kingdom Family Companions pattern."""
@@ -3029,17 +3041,18 @@ def dog_row(stem, name, breed, reg, story, health, links, qr=None, qr_num=None,
     return ('<article class="dogrow">'
       + (img_tag(stem, folder="dogs", cls="dog-photo",
                 lazy=not first, priority=first,
-                alt="%s, our %s" % (name, breed),
+                alt="%s, %s" % (name, f"our {breed}" if ours else a_an(breed)),
                 sizes="(max-width:900px) 94vw, 56vw") if stem else "")
       + '<div>'
         '<p class="dog-kicker">' + breed + '</p>'
         '<h2 class="h3">' + name + '</h2>' + reg_html
       + '<p>' + story + '</p>'
-      + '<div class="' + hcls + '"><div class="health-copy">' + hp
-      + '<div class="health-btns">' + btns + '</div></div>' + qrfig + '</div>'
-      '</div></article>')
+      # A dog added in the editor has no health lines until a record is in.
+      + ('<div class="' + hcls + '"><div class="health-copy">' + hp
+         + '<div class="health-btns">' + btns + '</div></div>' + qrfig + '</div>' if hp or btns else '')
+      + '</div></article>')
 
-def parent_card(stem, name, role, breed, facts, note=""):
+def parent_card(stem, name, role, breed, facts, note="", ours=True):
     """Parent card with a labelled role, breed line, and facts table. Replaces the
     run-on sentence that read badly under the photos."""
     rows = "".join('<li><span class="k">%s</span><span class="v">%s</span></li>' % (k, v)
@@ -3051,7 +3064,7 @@ def parent_card(stem, name, role, breed, facts, note=""):
     else:
         # Measured 2026-09-24: two cards in .parent-grid render ~631px at 1440 and ~414px at
         # 1100. The img_tag default (58vw) fetched a file a third larger than needed.
-        img = img_tag(stem, folder="dogs", alt="%s, our %s" % (name, breed),
+        img = img_tag(stem, folder="dogs", alt="%s, %s" % (name, f"our {breed}" if ours else a_an(breed)),
                       sizes="(max-width:900px) 94vw, 44vw")
     note_html = '<p class="fine" style="margin:.6rem 0 0">%s</p>' % note if note else ""
     return ('<article class="packet parent">' + img +
@@ -3073,7 +3086,7 @@ def adult_card(slug):
     if a.get("status") == "hidden":
         return ""
     return parent_card(a["photo"], a["name"], a["role"], a["card_breed"],
-                       [(k, ent(v)) for k, v in a["facts"]])
+                       [(k, ent(v)) for k, v in a["facts"]], ours=not a.get("outside_stud"))
 
 def litter_parents(litter):
     """The two parent cards for one litter, dam first."""
@@ -3086,14 +3099,26 @@ def parents_of(litters):
         seen += [a for a in (lt["dam"], lt["sire"]) if a not in seen]
     return "".join(adult_card(a) for a in seen)
 
+def fits_a_breed(a):
+    """Whether this dog's breed is one side of a breed on the site. "Bernedoodle" and "Mini Multi
+    Gen Bernedoodle" are the same side, as in the editor (admin/public/rules.js, sameBreed)."""
+    w = lambda t: " ".join(re.sub(r"[^a-z0-9]+", " ", t.lower()).split())
+    same = lambda x, y: x == y or x.endswith(" " + y) or y.endswith(" " + x)
+    return any(same(w(a["breed"]), w(m)) for b in ACTIVE_BREEDS for m in (b["mix"] or [b["name"]]))
+
 def listed_adults():
     """Who parents.html shows, in data order. Active dogs, except one whose litters are all of
-    a hidden breed. A retired dog stays while a litter of theirs is on the site."""
+    a hidden breed. A retired dog stays while a litter of theirs is on the site. One added in
+    the editor waits for a photo and a few sentences, and until its first litter it also waits
+    for a breed on the site that it could be a parent of."""
     out = []
     for a in ADULTS.values():
+        if not (a["photo"] and a["story"]):
+            continue
         theirs = [l for l in LITTERS if a["slug"] in (l["dam"], l["sire"])]
         status = a.get("status", "active")
-        if status == "active" and (not theirs or any(breed_of(l)["status"] != "hidden" for l in theirs)):
+        if status == "active" and (
+                any(breed_of(l)["status"] != "hidden" for l in theirs) if theirs else fits_a_breed(a)):
             out.append(a)
         elif status == "retired" and any(l in SHOWN_LITTERS for l in theirs):
             out.append(a)
@@ -3107,7 +3132,8 @@ def adult_rows():
                            ent(a["registered_name"]) if a["registered_name"] else None,
                            ent(a["story"]),
                            [(h, ent(v)) for h, v in a["health"]],
-                           [(t, u) for t, u in a["records"]], first=(k == 0)))
+                           [(t, u) for t, u in a["records"]], first=(k == 0),
+                           ours=not a.get("outside_stud")))
     return "".join(out)
 
 # measured against the real .pgrid tracks rather than guessed: 289px at 1440, 321 in the
@@ -3568,7 +3594,8 @@ def build_pages():
       extra_head=f'<script type="application/ld+json">{puppies_ld}</script>\n')
 
     # The page an active breed gets from data/breeds.json until it has a hand-made one.
-    for b in OTHER_BREEDS:
+    for b in OTHER_BREEDS + COMING_BREEDS:
+        coming = b["status"] == "coming"
         lits = [l for l in SHOWN_LITTERS if breed_of(l) is b]
         mine = [m for l in reversed(lits) for m in litter_puppies(l)]
         still = [m for m in mine if m[0] not in SPOKEN_FOR]
@@ -3584,6 +3611,7 @@ def build_pages():
         cross = f"{'An' if a_an(b['name'])[1] == 'n' else 'A'} {b['name']} is a cross of the {' and the '.join(b['mix'])}." if len(b["mix"]) > 1 else ""
         now = (f"{n_word(len(still))} {'is' if len(still) == 1 else 'are'} still looking for a family."
                if still else "Every puppy in our last litter has found a family." if mine
+               else "Join the waitlist to hear about our first litter before it is listed." if coming
                else "Join the waitlist to hear about a litter before it is listed.")
         grids = "".join(f"""
   <div class="section-head" style="margin-top:clamp(2.75rem,4.5vw,4rem)">
@@ -3608,14 +3636,14 @@ def build_pages():
             "numberOfItems": len(mine),
             "itemListElement": [{"@type": "ListItem", "position": i + 1, "name": m[1],
                                  "url": f"{BASE}/puppy-{m[0]}"} for i, m in enumerate(mine)]})
-        page(f"{listing(b)}.html", f"{b['plural']} for Sale in Indiana | {BRAND}",
+        page(f"{listing(b)}.html", f"{b['plural']} {'Coming Soon' if coming else 'for Sale in Indiana'} | {BRAND}",
           f"{b['name']} puppies from a family breeder in northern Indiana."
           + (f" {q.price}, {q.deposit} deposit." if still else " Join the waitlist to hear about a litter first."),
           f"""<section><div class="wrap">
   <div class="grid-2 narrow-left hic">
     <div class="col-title hic-head">
-      <p class="eyebrow">{'Available now' if still else 'Between litters'}</p>
-      <h1>{b['name']} puppies for sale</h1>
+      <p class="eyebrow">{'Available now' if still else 'Coming soon' if coming else 'Between litters'}</p>
+      <h1>{b['name']} puppies{'' if coming else ' for sale'}</h1>
     </div>
     {img_tag(stem, cls='framed hic-photo', alt=alt, lazy=False, priority=True, sizes=PHOTO_WIDE) if stem else ''}
     <div class="hic-copy">
@@ -5034,7 +5062,7 @@ def build_pages():
     items = []
     for p in PUPPIES:
         b = pup_breed(p["slug"])
-        if b["status"] != "active":
+        if b["status"] != "active" or (p["litter"] in _current and not p["color"]):
             continue
         for stem in p["photos"]:
             items.append((stem, p["name"], "munchkin" if b["slug"] == GUIDE_BREED else b["slug"], p["slug"]))
@@ -5735,6 +5763,17 @@ def build_retired():
         lines += [f"/puppy-{slug}      /{to}  301", f"/puppy-{slug}.html /{to}  301"]
         if os.path.exists(f"puppy-{slug}.html"):
             os.remove(f"puppy-{slug}.html")
+    # A puppy named after its page was public ("Boy 1") moved to an address with its name.
+    live = {p["slug"]: f"puppy-{p['slug']}" for p in PUPPIES if f"puppy-{p['slug']}.html" in GENERATED}
+    for p in PUPPIES:
+        for old in p.get("former", []):
+            if old in PUP:
+                continue
+            b = pup_breed(p["slug"])
+            to = live.get(p["slug"]) or (listing(b) if b["status"] == "active" else "puppies")
+            lines += [f"/puppy-{old}      /{to}  301", f"/puppy-{old}.html /{to}  301"]
+            if os.path.exists(f"puppy-{old}.html"):
+                os.remove(f"puppy-{old}.html")
     # Every generated page answers at its clean path, and its old .html address 301s there
     # (2026-11-23). Without these lines the assets layer's html_handling answers /page.html
     # with a temporary 307, which tells search engines the old address may come back.
@@ -5765,6 +5804,10 @@ def build_prices():
                       "page": f"/puppy-{slug}", "price": price_c, "tax": tax_c, "deposit": dep_c}
     doc = {"note": "Generated by scripts/scaffold.py. Do not edit.", "tax_label": f"Indiana sales tax ({IN_TAX_PCT})",
            "puppies": pups}
+    # A pay link made before a puppy was named still finds it.
+    moved = {old: p["slug"] for p in PUPPIES if p["slug"] in pups for old in p.get("former", []) if old not in pups}
+    if moved:
+        doc["moved"] = moved
     with open("worker/prices.json", "w", encoding="utf-8", newline=chr(10)) as fh:
         fh.write(json.dumps(doc, indent=2) + chr(10))
 

@@ -11,20 +11,15 @@
 // scripts/encode_uploads.py turns it into img/puppies/<stem>.jpg and the webp sizes. Nothing
 // is ever overwritten: every upload is a new number.
 
-import { audit, db, getRecord, NOW } from './store.js';
+import { audit, db, getRecord, NOW } from './core.js';
 import { HttpError, json } from './http.js';
 
 const MAX_BYTES = 12 * 1024 * 1024;
-const FOLDER = { puppies: 'puppies', adults: 'dogs', litters: 'puppies' };
-
-function stemPrefix(file, rec) {
-  if (file === 'puppies') return rec.slug;
-  return rec.slug;
-}
+const FOLDER = { puppies: 'puppies', adults: 'dogs', litters: 'puppies', breeds: 'puppies' };
 
 /** The next free number for this record, across its photos and anything uploaded for it. */
 async function nextStem(env, file, rec) {
-  const prefix = stemPrefix(file, rec);
+  const prefix = rec.slug;
   const used = new Set([...(rec.photos || []), rec.photo].filter(Boolean));
   for (const r of await db(env).all('SELECT stem FROM uploads WHERE stem LIKE ?', [`${prefix}-%`])) used.add(r.stem);
   let max = 0;
@@ -40,7 +35,7 @@ export async function handleUpload(request, env, url, who) {
   if (request.method !== 'POST') throw new HttpError(405, 'Use POST to upload.');
   const file = url.searchParams.get('file');
   const key = url.searchParams.get('key') || '';
-  if (!FOLDER[file]) throw new HttpError(400, 'Photos attach to a puppy, a parent or a litter.');
+  if (!FOLDER[file]) throw new HttpError(400, 'Photos attach to a puppy, a parent, a litter or a breed.');
   const type = (request.headers.get('Content-Type') || '').split(';')[0].trim();
   if (type !== 'image/jpeg') throw new HttpError(415, 'The editor sends photos as JPEG. Reload and try again.');
   const bytes = await request.arrayBuffer();
@@ -48,14 +43,28 @@ export async function handleUpload(request, env, url, who) {
   if (bytes.byteLength > MAX_BYTES) throw new HttpError(413, 'That photo is too large even after resizing. Try a different photo.');
 
   const rec = await getRecord(env, file, key);
-  const stem = await nextStem(env, file, rec.doc);
-  const repoPath = `uploads/${FOLDER[file]}/${stem}.jpg`;
-  const r2Key = `pending/${FOLDER[file]}/${stem}.jpg`;
-  await env.FILES.put(r2Key, bytes, { httpMetadata: { contentType: 'image/jpeg' } });
-  await db(env).run(
-    `INSERT INTO uploads (key, repo_path, stem, owner_file, owner_key, bytes, committed, created_at, created_by)
-     VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)`,
-    [r2Key, repoPath, stem, file, key, bytes.byteLength, NOW(), who.email]);
+  // The number is claimed in the database before the photo is stored. Storing first let two
+  // uploads at the same moment pick one number, and the second photo replaced the first.
+  let stem; let r2Key;
+  for (let tries = 0; ; tries += 1) {
+    stem = await nextStem(env, file, rec.doc);
+    r2Key = `pending/${FOLDER[file]}/${stem}.jpg`;
+    try {
+      await db(env).run(
+        `INSERT INTO uploads (key, repo_path, stem, owner_file, owner_key, bytes, committed, created_at, created_by)
+         VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)`,
+        [r2Key, `uploads/${FOLDER[file]}/${stem}.jpg`, stem, file, key, bytes.byteLength, NOW(), who.email]);
+      break;
+    } catch (err) {
+      if (tries >= 5 || !/UNIQUE/.test(String(err && err.message))) throw err;
+    }
+  }
+  try {
+    await env.FILES.put(r2Key, bytes, { httpMetadata: { contentType: 'image/jpeg' } });
+  } catch (err) {
+    await db(env).run('DELETE FROM uploads WHERE key = ? AND committed = 0', [r2Key]);
+    throw err;
+  }
   await audit(env, { file, key, action: 'upload', detail: stem, actor: who.email });
   return json({ stem, preview: `/uploads/${FOLDER[file]}/${stem}.jpg` });
 }

@@ -48,9 +48,11 @@ export async function listOf(db, file) {
 
 /** Every file the editor owns, as it should be in the repository. */
 export async function exportAll(db) {
+  // One read, so a save that writes a puppy and its litter together is seen whole or not at all.
+  const rows = await db.all('SELECT file, key, doc FROM records ORDER BY file, sort_order, key');
   const out = {};
   for (const [file, path] of Object.entries(FILES)) {
-    out[path] = dump((await listOf(db, file)).map((r) => r.doc));
+    out[path] = dump(rows.filter((r) => r.file === file).map((r) => JSON.parse(r.doc)));
   }
   return out;
 }

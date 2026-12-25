@@ -6,14 +6,13 @@ import { readFileSync } from 'node:fs';
 import { nodeDb } from './lib/db.mjs';
 import { seedAll, exportAll } from './lib/files.mjs';
 import * as S from './worker/store.js';
+import { d1Stub } from './test-support.mjs';
 
 const R = new URL('../', import.meta.url);
 const sq = new DatabaseSync(':memory:');
 sq.exec(readFileSync(new URL('admin/schema.sql', R), 'utf8'));
 await seedAll(nodeDb(sq), (p) => readFileSync(new URL(p, R), 'utf8').replace(/\r\n/g, '\n'));
-const DB = { prepare: (sql) => ({ bind: (...a) => ({
-  all: async () => ({ results: sq.prepare(sql).all(...a) }),
-  run: async () => { const r = sq.prepare(sql).run(...a); return { meta: { changes: r.changes } }; } }) }) };
+const DB = d1Stub(sq);
 const env = { DB };
 const fails = [];
 const check = (label, ok) => { if (!ok) fails.push(label); };

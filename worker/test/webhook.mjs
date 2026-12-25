@@ -35,14 +35,15 @@ check('live link', m2.body.includes('dashboard.stripe.com/payments/pi_2'));
 // ---- editor side
 const sq = new DatabaseSync(':memory:');
 sq.exec(readFileSync(new URL('admin/schema.sql', R), 'utf8'));
-const { seedAll, dump } = await import(new URL('admin/lib/files.mjs', R));
+const { seedAll, dump, exportAll } = await import(new URL('admin/lib/files.mjs', R));
 const { nodeDb } = await import(new URL('admin/lib/db.mjs', R));
 await seedAll(nodeDb(sq), (p) => readFileSync(new URL(p, R), 'utf8').replace(/\r\n/g, '\n'));
-const DB = { prepare: (sql) => ({ bind: (...a) => ({
-  all: async () => ({ results: sq.prepare(sql).all(...a) }),
-  run: async () => { const r = sq.prepare(sql).run(...a); return { meta: { changes: r.changes } }; } }) }) };
+const { d1Stub } = await import(new URL('admin/test-support.mjs', R));
+const DB = d1Stub(sq);
 
-let file = readFileSync(new URL('data/puppies.json', R), 'utf8').replace(/\r\n/g, '\n');
+// Three puppies for sale, whatever the data holds on the day.
+sq.exec("UPDATE records SET doc = json_set(doc, '$.status', 'available') WHERE file = 'puppies' AND sort_order < 3");
+let file = (await exportAll(nodeDb(sq)))['data/puppies.json'];
 const puts = [];
 globalThis.fetch = async (url, init = {}) => {
   if ((init.method || 'GET') === 'GET') {
@@ -85,5 +86,13 @@ sq.prepare("UPDATE records SET doc = json_set(doc, '$.note', 'owner draft') WHER
 await paymentCleared(env, { slug: avail[2], pay: 'deposit', session: 'cs_test_7', live: false });
 check('owner draft not committed', !puts[2].after.includes('owner draft'));
 
-console.log(fails.length ? `FAIL: ${fails.join('; ')}` : `ok: signature 6, email 4, editor 10 checks; ${puts.length} commits, each one line`);
+// a puppy named after the family's page was built is still found by the old address
+sq.exec("UPDATE records SET key = 'renamed', doc = json_set(doc, '$.slug', 'renamed', '$.status', 'available', '$.former', json_array(key)) WHERE file = 'puppies' AND sort_order = 1");
+const oldSlug = avail[1];
+{ const l = JSON.parse(file); l.find((p) => p.slug === oldSlug).status = 'available'; file = dump(l); }
+const ren = await paymentCleared(env, { slug: oldSlug, pay: 'deposit', session: 'cs_test_8', live: false });
+check('a renamed puppy is found by the old address', ren.outcome === 'marked' && status('renamed') === 'reserved');
+check('and marked on the site under it', JSON.parse(file).find((p) => p.slug === oldSlug).status === 'reserved');
+
+console.log(fails.length ? `FAIL: ${fails.join('; ')}` : `ok: signature 6, email 4, editor 12 checks; ${puts.length} commits, each one line`);
 process.exit(fails.length ? 1 : 0);

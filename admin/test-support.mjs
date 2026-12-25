@@ -17,18 +17,27 @@ export const who = { email: ACTOR, person: { display_name: 'Test' } };
 
 const blobSha = (text) => createHash('sha1').update(`blob ${Buffer.byteLength(text)}\0`).update(text).digest('hex');
 
+/** A D1 binding over node:sqlite. batch() is one transaction, as D1's is. */
+export function d1Stub(sqlite) {
+  const bound = (sql, a) => ({
+    all: async () => ({ results: sqlite.prepare(sql).all(...a) }),
+    run: async () => ({ meta: { changes: Number(sqlite.prepare(sql).run(...a).changes) } }),
+    now: () => ({ meta: { changes: Number(sqlite.prepare(sql).run(...a).changes) } }),
+  });
+  return {
+    prepare: (sql) => ({ bind: (...a) => bound(sql, a) }),
+    batch: async (list) => {
+      sqlite.exec('BEGIN');
+      try { const out = list.map((s) => s.now()); sqlite.exec('COMMIT'); return out; } catch (e) { sqlite.exec('ROLLBACK'); throw e; }
+    },
+  };
+}
+
 export async function setup() {
   const sqlite = new DatabaseSync(':memory:');
   sqlite.exec(read('admin/schema.sql'));
   await seedAll(nodeDb(sqlite), read);
-  const DB = {
-    prepare: (sql) => ({
-      bind: (...a) => ({
-        all: async () => ({ results: sqlite.prepare(sql).all(...a) }),
-        run: async () => ({ meta: { changes: Number(sqlite.prepare(sql).run(...a).changes) } }),
-      }),
-    }),
-  };
+  const DB = d1Stub(sqlite);
   const env = { DB, FILES: { get: async () => null }, GITHUB_TOKEN: 'x', GITHUB_REPO: 'o/r', GITHUB_BRANCH: 'main' };
   // The published site: the data files as seeded, plus every tracked path for the photo check.
   // A test can Object.assign to `published` to say what the site holds.

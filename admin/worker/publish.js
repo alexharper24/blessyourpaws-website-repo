@@ -12,6 +12,7 @@
 
 import { exportAll, FILES } from '../lib/files.mjs';
 import { brokenLinks, dependents } from '../lib/links.mjs';
+import { changeWords, nameOf } from '../lib/words.mjs';
 import { audit, db, NOW } from './store.js';
 
 const API = 'https://api.github.com';
@@ -140,51 +141,10 @@ async function stagePhotos(env, photos) {
   return { sent: todo.length - missing.length, missing };
 }
 
-const LABEL = {
-  name: 'name', sex: 'boy or girl', color: 'color', note: 'note', status: 'status',
-  photos: 'photos', page_photos: 'photos on the page', born: 'born date', home: 'go-home date',
-  size: 'expected size', parents_phrase: 'parents sentence', parents_short: 'parents line',
-  story: 'story', facts: 'card facts', health: 'health details', photo: 'photo', title: 'title',
-  quote: 'review wording', attribution: 'who it is from', hidden: 'shown or hidden',
-  price: 'price', cash_price: 'cash price', deposit: 'deposit', photo_alt: 'photo description',
-  litter: 'litter', dam: 'mom', sire: 'dad', role: 'mom or dad', registered_name: 'registered name',
-  records: 'linked records', card_breed: 'breed on the card', breed: 'breed',
-  outside_stud: 'own dog or outside stud', plural: 'plural name', mix: 'parent breeds',
-  kit: 'go-home kit', intro: 'introduction', contact: 'who to call', page: 'page address', guides: 'guide pages',
-};
-const MONEY = new Set(['price', 'cash_price', 'deposit']);
 // The key a change of order carries, so Undo can tell it from a record.
 const ORDER = '*order*';
 
-const usd = (n) => `$${Number(n).toLocaleString('en-US')}`;
-
-/** One changed field in words. Money and the photo description say what they were and are. */
-function describe(file, f, old, rec) {
-  const label = LABEL[f] || f.replace(/_/g, ' ');
-  if (f === 'status') return old.status ? `${old.status} to ${rec.status}` : `status ${rec.status}`;
-  if (f === 'photos' && rec.photos.length > old.photos.length) {
-    const n = rec.photos.length - old.photos.length;
-    return `${n} new photo${n === 1 ? '' : 's'}`;
-  }
-  if (f === 'outside_stud') return rec.outside_stud ? 'marked as an outside stud' : 'marked as your own dog';
-  if (MONEY.has(f) && file === 'breeds') return `usual ${label} ${old[f] ? usd(old[f]) : 'not set'} to ${rec[f] ? usd(rec[f]) : 'not set'}`;
-  if (MONEY.has(f)) {
-    // Only a puppy can be without its own price, and then it takes the litter's.
-    if (rec[f] === undefined) return `${label} back to the litter's, was ${usd(old[f])}`;
-    if (old[f] === undefined) return `${label} set to ${usd(rec[f])}, was the litter's`;
-    return `${label} ${usd(old[f])} to ${usd(rec[f])}`;
-  }
-  if (f === 'photo_alt') return `${label} ${old[f] ? `"${old[f]}" to ` : ''}"${rec[f] || ''}"`;
-  return `${label} changed`;
-}
-
 const PLURAL = { puppies: 'puppies', litters: 'litters', adults: 'parents', reviews: 'reviews', breeds: 'breeds' };
-
-function nameOf(file, rec) {
-  if (file === 'reviews') return `Review from ${rec.attribution}`;
-  if (file === 'litters') return `Litter born ${rec.born}`;
-  return rec.name;
-}
 
 /** Record-level differences between the site's copy of a file and the editor's. */
 export function diffFile(file, was, now, nowKeys = []) {
@@ -192,8 +152,9 @@ export function diffFile(file, was, now, nowKeys = []) {
   // match on who the review is from, and each change carries the review's database key
   // (nowKeys, in export order) so Undo can find it.
   const out = [];
-  const ident = (r) => (file === 'reviews' ? r.attribution : r.slug);
-  const a = new Map((was || []).map((r) => [ident(r), r]));
+  const a = new Map((was || []).map((r) => [file === 'reviews' ? r.attribution : r.slug, r]));
+  // A puppy whose page address moved is the same puppy, found on the site by the old one.
+  const ident = (r) => (file === 'reviews' ? r.attribution : [r.slug, ...(r.former || [])].find((s) => a.has(s)) || r.slug);
   const seen = new Set();
   (now || []).forEach((rec, i) => {
     const id = ident(rec);
@@ -201,14 +162,10 @@ export function diffFile(file, was, now, nowKeys = []) {
     const key = file === 'reviews' ? (nowKeys[i] || id) : rec.slug;
     const old = a.get(id);
     if (!old) { out.push({ file, key, what: `${nameOf(file, rec)} added` }); return; }
-    // Fields on either copy: one taken off, like a puppy's own price, is a change too.
-    const fields = [...new Set([...Object.keys(rec), ...Object.keys(old)])]
-      .filter((f) => JSON.stringify(rec[f]) !== JSON.stringify(old[f]));
-    if (!fields.length) return;
-    const bits = fields.map((f) => describe(file, f, old, rec));
-    out.push({ file, key, what: `${nameOf(file, rec)}: ${[...new Set(bits)].join('; ')}` });
+    const bits = changeWords(file, old, rec);
+    if (bits.length) out.push({ file, key, what: `${nameOf(file, rec)}: ${bits.join('; ')}` });
   });
-  if (file !== 'reviews') for (const [id, rec] of a) if (!seen.has(id)) out.push({ file, key: id, what: `${nameOf(file, rec)} is not in the editor` });
+  if (file !== 'reviews') for (const [id, rec] of a) if (!seen.has(id)) out.push({ file, key: id, what: `${nameOf(file, rec)} taken off the list` });
   // The records both copies have, in each one's order.
   const inNow = new Set((now || []).map(ident));
   const before = (was || []).map(ident).filter((id) => inNow.has(id));
@@ -324,7 +281,14 @@ export async function undo(env, file, key, actor) {
     const doc = row && JSON.parse(row.doc);
     published = doc ? list.find((r) => r.attribution === doc.attribution) || null : null;
   } else {
-    published = list.find((r) => r.slug === key) || null;
+    const row = rows.find((r) => r.key === key);
+    const doc = row ? JSON.parse(row.doc) : {};
+    published = list.find((r) => r.slug === key || (doc.former || []).includes(r.slug)) || null;
+    // A family paid for this puppy. Putting it back to available would sell it twice.
+    if (file === 'puppies' && published && doc.status !== published.status) {
+      const [paid] = await db(env).all("SELECT actor FROM audit WHERE file = 'puppies' AND key = ? AND action = 'status' ORDER BY id DESC LIMIT 1", [key]);
+      if (paid && paid.actor === 'stripe') return { ok: false, code: 409, error: `A family paid for ${doc.name} online, so this stays. Change the status on the puppy if it is wrong.` };
+    }
   }
   if (!published && file === 'reviews' && /^review-\d+$/.test(key)) {
     // A review that came from the site but whose name was edited cannot be matched back to
@@ -343,10 +307,21 @@ export async function undo(env, file, key, actor) {
     await audit(env, { file, key, action: 'undo', detail: 'not on the site, so taken away', actor });
     return { ok: true, removed: true };
   }
-  await db(env).run(
-    'UPDATE records SET doc = ?, version = version + 1, updated_at = ?, updated_by = ? WHERE file = ? AND key = ?',
-    [JSON.stringify(published), NOW(), actor, file, key]);
-  await audit(env, { file, key, action: 'undo', detail: 'put back to the site version', actor });
+  const back = published.slug || key;
+  const now = NOW();
+  const said = ['INSERT INTO audit (file, key, action, detail, actor, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+    [file, back, 'undo', 'put back to the site version', actor, now]];
+  if (!rows.some((r) => r.key === key)) {
+    // Taken off the list since the last publish, so it goes back where it was.
+    await db(env).batch([[`INSERT INTO records (file, key, doc, sort_order, version, updated_at, updated_by) VALUES (?, ?, ?, ?, 1, ?, ?)`,
+      [file, key, JSON.stringify(published), list.indexOf(published), now, actor]], said]);
+    return { ok: true, restored: true };
+  }
+  await db(env).batch([
+    ['UPDATE records SET key = ?, doc = ?, version = version + 1, updated_at = ?, updated_by = ? WHERE file = ? AND key = ?',
+      [back, JSON.stringify(published), now, actor, file, key]],
+    ['UPDATE uploads SET owner_key = ? WHERE owner_file = ? AND owner_key = ?', [back, file, key]],
+    said]);
   return { ok: true, restored: true };
 }
 
