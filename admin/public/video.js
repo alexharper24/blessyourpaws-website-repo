@@ -5,7 +5,7 @@
 // MP4 with its index at the front, so it starts playing at once. Nothing is bought and nothing
 // but the small copy leaves the phone. A clip takes about as long to get ready as it does to play.
 
-import { $, api, esc } from './ui.js?v=6';
+import { $, api, esc } from './ui.js?v=7';
 
 const W = 1080; const H = 720; const LONGEST = 60; const FPS = 30; const RATE = 2_000_000;
 

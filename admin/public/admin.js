@@ -3,16 +3,16 @@
 
 import {
   $, $$, api, ask, box, cash, closeAll, day, esc, fld, isOpen, onBack, open, plural, post, saving, tag, toast, todayHere, usd, values,
-} from './ui.js?v=6';
-import { pic } from './photos.js?v=6';
+} from './ui.js?v=7';
+import { pic } from './photos.js?v=7';
 import {
   breedOf, breedRec, cashOf, cover, docs, g, kids, litter, litters, load, nameOf, next, pair, parents, priceOf, puppy, ready, review, waitOf,
-} from './state.js?v=6';
+} from './state.js?v=7';
 import {
   addPuppy, changes, editBreed, editLitter, editParent, editPuppy, editReview, namePuppies, newLitter, onRender, openRecord, recordBirth, saved, thumb,
-} from './panels.js?v=6';
-import { daysBetween, factOf, parentWaits, plusDays } from './rules.js?v=6';
-import { few, lately, statusMove } from './lately.js?v=6';
+} from './panels.js?v=7';
+import { daysBetween, factOf, parentWaits, plusDays } from './rules.js?v=7';
+import { few, lately, statusMove } from './lately.js?v=7';
 
 let view = 'today'; let filter = 'all';
 const openPast = new Set();
@@ -152,7 +152,7 @@ async function todayView() {
   const held = forSale('reserved').length; const left = forSale('available').length;
   const feed = lately(seen.rows, findRec, dayHere).slice(0, 8).map((d) => {
     const n = daysBetween(d.day, todayHere());
-    return `<li><h4>${n <= 0 ? 'Today' : n === 1 ? 'Yesterday' : longDay(d.day, d.day.slice(0, 4) === todayHere().slice(0, 4) ? {} : { year: 'numeric' })}</h4>${d.events.map((e) => `<p><span class="k">${e.kind}</span><span>${esc(e.text)}</span></p>`).join('')}${d.faces.some((k) => cover(puppy(k).doc)) ? `<div class="fs">${d.faces.filter((k) => cover(puppy(k).doc)).map((k) => face(puppy(k))).join('')}</div>` : ''}</li>`;
+    return `<li><div class="ev"><h4>${n <= 0 ? 'Today' : n === 1 ? 'Yesterday' : longDay(d.day, d.day.slice(0, 4) === todayHere().slice(0, 4) ? {} : { year: 'numeric' })}</h4>${d.events.map((e) => `<p><span class="k">${e.kind}</span><span>${esc(e.text)}</span></p>`).join('')}</div>${d.faces.some((k) => cover(puppy(k).doc)) ? `<div class="fs">${d.faces.filter((k) => cover(puppy(k).doc)).map((k) => face(puppy(k))).join('')}</div>` : ''}</li>`;
   }).join('');
   const figs = [[left, 'For sale'], [held, 'Reserved'], [forSale('adopted').length, 'Adopted'], [litters('expecting').length, 'Litters coming']];
   return `<div class="t-top"><div><h1>${longDay(todayHere(), { weekday: 'long' })}</h1><p>Your puppies and litters at a glance</p></div>
