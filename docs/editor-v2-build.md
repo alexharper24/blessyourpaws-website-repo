@@ -14,10 +14,10 @@ step_1:
   - {id: deploy-1, status: done, what: "Site build live first, then the editor Worker, version 1116e0cd"}
 step_2:
   - {id: generator, status: done, commit: 57eca97, what: "scaffold.py reads data/breeds.json and takes breed, price, deposit, size, dates, kit and parents from the right litter"}
-  - {id: editor-data, status: done, what: "The editor holds breeds as its fifth file"}
+  - {id: editor-data, status: done, editor_version: ebc8dd86, what: "The editor holds breeds as its fifth file"}
   - {id: migration, status: done, what: "Live database: records CHECK, breed rows, litter breed by slug, parent status and outside stud. Backed up, rehearsed twice, applied 2026-12-25, and the live export matches all five files"}
   - {id: prove, status: done, what: "Second Munchkin litter and a Havapoo litter built in a scratch copy, never committed"}
-  - {id: live-check, status: open, what: "Live pages, checkout prices, site checks, editor sign-in"}
+  - {id: live-check, status: done, what: "Live pages, checkout prices, site checks, editor sign-in. Every live page is identical to the build, Joshua and Caleb at $1,552 with a $500 deposit"}
 ---
 
 # Editor version 2, build log
