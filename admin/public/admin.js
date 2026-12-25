@@ -355,22 +355,35 @@
   }
 
   function newLitter() {
-    const moms = S.adults.filter((a) => a.doc.role === 'Mom');
-    const dads = S.adults.filter((a) => a.doc.role === 'Dad');
+    const here = S.adults.filter((a) => (a.doc.status || 'active') === 'active');
+    const moms = here.filter((a) => a.doc.role === 'Mom');
+    const dads = here.filter((a) => a.doc.role === 'Dad');
+    const breeds = S.breeds.map((b) => b.doc).filter((b) => b.status === 'active');
+    // The breed's newest litter, or its usual prices when this is its first.
+    const start = (b) => {
+      const last = b && S.litters.map((l) => l.doc).filter((l) => l.breed === b.slug || l.breed === b.name).pop();
+      const { size = '', price, cash_price, deposit } = last || b || {};
+      return { size, price, cash_price, deposit };
+    };
     const opt = (list) => list.map((a) => `<option value="${esc(a.key)}">${esc(a.doc.name)}</option>`).join('');
     openDrawer('Start a new litter', `<form>
+      ${breeds.length > 1 ? `<label class="f">Breed<select name="breed">${breeds.map((b) => `<option value="${esc(b.slug)}">${esc(b.name)}</option>`).join('')}</select></label>` : ''}
       <div class="row2"><label class="f">Mom<select name="dam">${opt(moms)}</select></label><label class="f">Dad<select name="sire">${opt(dads)}</select></label></div>
-      ${litterFields((({ size = '', price, cash_price, deposit } = {}) => ({ size, price, cash_price, deposit }))(S.litters.length ? S.litters[S.litters.length - 1].doc : {}))}
+      ${litterFields(start(breeds[0]))}
       <p class="fine">Leave the two sentences blank to have them written from the parents' names. Puppies are added after, from the Puppies screen.</p>
       <div class="btn-row"><button class="btn btn-primary" type="submit">Start the litter</button></div></form>`, (el) => {
       const f = $('form', el);
       f.elements.parents_phrase.required = false; f.elements.parents_short.required = false;
+      if (f.elements.breed) f.elements.breed.addEventListener('change', () => {
+        const from = start(breeds.find((b) => b.slug === f.elements.breed.value));
+        for (const k of Object.keys(from)) f.elements[k].value = from[k] ?? '';
+      });
       f.elements.born.addEventListener('change', () => {
         if (f.elements.home.value) return;
         const t = new Date(`${f.elements.born.value}T12:00:00`); t.setDate(t.getDate() + 56);
         f.elements.home.value = t.toISOString().slice(0, 10);
       });
-      bindForm(el, '/api/litters', (ff) => ({ dam: val(ff, 'dam'), sire: val(ff, 'sire'), born: val(ff, 'born'), home: val(ff, 'home'),
+      bindForm(el, '/api/litters', (ff) => ({ ...(ff.elements.breed ? { breed: val(ff, 'breed') } : {}), dam: val(ff, 'dam'), sire: val(ff, 'sire'), born: val(ff, 'born'), home: val(ff, 'home'),
         size: val(ff, 'size'), parents_phrase: val(ff, 'parents_phrase'), parents_short: val(ff, 'parents_short'),
         price: num(ff, 'price'), cash_price: num(ff, 'cash_price'), deposit: num(ff, 'deposit') }), 'Litter started. Add its puppies under Puppies.');
     });

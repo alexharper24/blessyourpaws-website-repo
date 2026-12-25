@@ -42,12 +42,12 @@ export async function handleApi(request, env, url, who) {
   const send = (rec) => json({ ok: true, record: rec });
 
   if (what === 'state' && method === 'GET') {
-    const [puppies, litters, adults, reviews] = await Promise.all(
-      ['puppies', 'litters', 'adults', 'reviews'].map((f) => S.all(env, f)));
+    const [puppies, litters, adults, reviews, breeds] = await Promise.all(
+      ['puppies', 'litters', 'adults', 'reviews', 'breeds'].map((f) => S.all(env, f)));
     return json({
       me: { email: who.email, name: who.person.display_name, admin: !!who.person.is_admin, dev: who.dev },
       site: env.SITE_URL,
-      puppies, litters, adults, reviews,
+      puppies, litters, adults, reviews, breeds,
       uploads: await photoUrls(env),
       publishReady: !!env.GITHUB_TOKEN,
     });

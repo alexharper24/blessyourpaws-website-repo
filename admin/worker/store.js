@@ -9,6 +9,7 @@
 
 import { d1Db } from '../lib/db.mjs';
 import { FILES, listOf } from '../lib/files.mjs';
+import { breedOf } from '../lib/links.mjs';
 import { HttpError } from './http.js';
 
 export const NOW = () => new Date().toISOString();
@@ -245,32 +246,54 @@ export async function updateLitter(env, slug, body, actor) {
     Object.keys(ch).join(', '));
 }
 
+const a_an = (words) => `${/^[aeio]/i.test(words) ? 'an' : 'a'} ${words}`;
+
+/** The breed of a new litter: the one chosen, else the one these two parents had last time,
+ *  else the only active one. Anything less certain is asked rather than guessed. */
+async function breedFor(env, body, litters) {
+  const breeds = (await all(env, 'breeds')).map((b) => b.doc);
+  if (body.breed) {
+    const b = breeds.find((x) => x.slug === body.breed);
+    if (!b || b.status === 'hidden') throw new HttpError(400, 'Choose a breed that is on the site.');
+    return b;
+  }
+  const before = litters.filter((l) => l.dam === body.dam && l.sire === body.sire).pop();
+  const active = breeds.filter((b) => b.status === 'active');
+  const b = (before && breedOf(before, breeds)) || (active.length === 1 ? active[0] : null);
+  if (!b) throw new HttpError(400, 'Choose which breed this litter is.');
+  return b;
+}
+
 export async function createLitter(env, body, actor) {
   const adults = Object.fromEntries((await all(env, 'adults')).map((a) => [a.key, a.doc]));
   const dam = adults[body.dam];
   const sire = adults[body.sire];
   if (!dam || dam.role !== 'Mom') throw new HttpError(400, 'Choose the mom from the parents on the site.');
   if (!sire || sire.role !== 'Dad') throw new HttpError(400, 'Choose the dad from the parents on the site.');
+  for (const a of [dam, sire]) if (a.status === 'hidden') throw new HttpError(400, `${a.name} is hidden from the site, so choose another parent.`);
   const born = isoDate(body.born, 'Born');
   const home = isoDate(body.home, 'Can go home');
   if (home < born) throw new HttpError(400, 'Can go home should be after Born.');
   const size = text(body.size, 'Expected adult size', 40, { required: true });
-  // A new litter starts at the newest litter's prices unless the form says otherwise.
-  const prev = (await all(env, 'litters')).map((l) => l.doc).pop() || {};
-  const m = money(body, prev);
+  const litters = (await all(env, 'litters')).map((l) => l.doc);
+  const breed = await breedFor(env, body, litters);
+  // A new litter starts at its breed's newest prices, or the breed's usual ones for a first
+  // litter, unless the form says otherwise.
+  const prev = litters.filter((l) => breedOf(l, [breed])).pop() || breed;
+  const m = money(body, Object.fromEntries(['price', 'cash_price', 'deposit'].map((k) => [k, prev[k] ?? undefined])));
   const taken = new Set((await db(env).all("SELECT key FROM records WHERE file = 'litters'")).map((r) => r.key));
   const base = `${body.dam}-${body.sire}-${born.slice(0, 7)}`;
   let slug = base;
   for (let n = 2; taken.has(slug); n += 1) slug = `${base}-${n}`;
   const doc = {
     slug,
-    breed: 'Munchkin Bernedoodle',
+    breed: breed.slug,
     dam: body.dam,
     sire: body.sire,
     born,
     home,
     size,
-    parents_phrase: text(body.parents_phrase || `${dam.name}, our ${dam.breed}, and ${sire.name}, our ${sire.breed}`,
+    parents_phrase: text(body.parents_phrase || [dam, sire].map((a) => `${a.name}, ${a.outside_stud ? a_an(a.breed) : `our ${a.breed}`}`).join(', and '),
       'Parents sentence', 200, { required: true }),
     parents_short: text(body.parents_short || `a ${dam.breed} mom and a ${sire.breed} dad`,
       'Short parents line', 120, { required: true }),

@@ -238,8 +238,8 @@ takes `priority=True`, which sets `fetchpriority` and `decoding=sync` and suppre
 ## Puppies, litters, parents and reviews live in `data/`, and the editor owns them
 
 Since 2026-10-16 `scripts/scaffold.py` reads `data/puppies.json`, `data/litters.json`,
-`data/adults.json` and `data/reviews.json` instead of Python literals. Once the owner editor
-is live, **its database owns those four files**: every publish replaces each file whole, so a
+`data/adults.json` and `data/reviews.json` instead of Python literals, and since 2026-12-25
+`data/breeds.json`. **The owner editor's database owns those five files**: every publish replaces each file whole, so a
 hand edit to one is undone by the next publish. Change them in the editor, or through a
 migration in `admin/migrations/` run against the live database, then bring the file into step.
 Prices and the deposit are on each litter (`price`, `cash_price`, `deposit`, since 2026-10-17), so
@@ -251,6 +251,22 @@ under each puppy reads the parents' Weight facts from `data/adults.json` (2026-1
 end of `_redirects`, and its photographs stay in the gallery), and `scripts/encode_uploads.py`
 builds the image sizes for anything the editor commits under `uploads/`. The gate for any
 change to how the generator reads its data is `python scripts/compare_build.py <baseline>`.
+
+## Breeds are data (2026-12-25)
+
+`data/breeds.json` holds each breed's status (`active`, `coming` or `hidden`), names, usual prices,
+go-home kit, introduction, photo, contact, page and guide pages. A litter names its breed by slug, and
+every page takes the breed, price, deposit, size, dates, kit and parents from the puppy's own litter.
+Only active breeds are published, and a coming one appears as a waitlist choice.
+
+- **An empty value is unknown.** Never fill one in for the Havapoo by guessing.
+- The Munchkin guides list Munchkin puppies only. A sentence about Troy and Bip Finch goes through
+  `tied()` or its neighbors, so it names their litter once another Munchkin litter is shown.
+- `/puppies` is the Munchkin page. An active breed whose `page` is empty gets `<slug>-puppies`.
+- A parent has `status` (`active`, `retired`, `hidden`) and `outside_stud`, and an outside stud is
+  never called "our".
+- Before any generator change, compare against a build with the photos encoded. A plain local build
+  skips `encode_uploads.py`, so it differs from the live site on every uploaded photo.
 
 ## Adopted puppies stay on the site
 
@@ -301,12 +317,12 @@ The faith note uses `--forest` at 11.34:1 for that reason.
 ## Doberman line is OFF (2026-08-23)
 
 Alex: conflict of interest, temporary, expects it may come back. **Nothing is deleted.**
-`SHOW_DOBERMANS = False` in `scripts/scaffold.py` gates all of it: the breed page, the
+The Doberman Pinscher's `status` in `data/breeds.json` (`hidden`) sets `SHOW_DOBERMANS`, which gates all of it: the breed page, the
 three puppy pages, nav and footer links, the litter section on puppies.html, Mira and the
 sire on our-dogs, the home page doors and parent grid, the gallery filter, the waitlist
 option, the purchase-agreement registration clause, the "reading a genetic panel" section
 (which is entirely about Mira's panel), and every title, description and OG tag that named
-the breed. Flip it to True and re-run to restore all of it.
+the breed. Make it `active` and re-run to restore all of it.
 
 Photos, the `DOBERMANS` data list and the per-dog facts all stay in the repo. The four
 generated pages were `git rm`'d because a file left in the repo stays live on Pages

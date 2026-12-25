@@ -26,7 +26,7 @@ CREATE TABLE IF NOT EXISTS people (
 
 -- One table per data file. `key` is the record's slug, or for reviews a generated id.
 CREATE TABLE IF NOT EXISTS records (
-  file        TEXT NOT NULL CHECK (file IN ('puppies','litters','adults','reviews')),
+  file        TEXT NOT NULL CHECK (file IN ('puppies','litters','adults','reviews','breeds')),
   key         TEXT NOT NULL,
   doc         TEXT NOT NULL,
   sort_order  INTEGER NOT NULL,

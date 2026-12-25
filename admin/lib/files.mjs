@@ -1,4 +1,4 @@
-// The four files the editor owns, and the only code that turns rows into them and back.
+// The five files the editor owns, and the only code that turns rows into them and back.
 //
 // data/*.json is read by scripts/scaffold.py. The export has to reproduce each file to the
 // byte, because every publish writes the whole file and a stray difference is a change to
@@ -15,6 +15,7 @@ export const FILES = {
   litters: 'data/litters.json',
   adults: 'data/adults.json',
   reviews: 'data/reviews.json',
+  breeds: 'data/breeds.json',
 };
 
 /** The key a record is stored under. Reviews have no slug, so they carry an id. */

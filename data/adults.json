@@ -45,7 +45,9 @@
         "OFA eye certificate (PDF)",
         "records/troy-ofa-eyes-2026-08-14.pdf"
       ]
-    ]
+    ],
+    "status": "active",
+    "outside_stud": false
   },
   {
     "slug": "bip-finch",
@@ -84,6 +86,8 @@
         "clear of Cavalier-specific conditions. We are gathering his full results to publish here the same way we publish Troy’s."
       ]
     ],
-    "records": []
+    "records": [],
+    "status": "active",
+    "outside_stud": true
   }
 ]

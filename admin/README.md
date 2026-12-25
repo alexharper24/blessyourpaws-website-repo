@@ -17,13 +17,17 @@ in the Bless Your Paws Puppies Cloudflare account, behind Cloudflare Access.
 
 ## Rules
 
-- **The database owns `data/puppies.json`, `litters.json`, `adults.json` and `reviews.json`.** Every
-  publish writes each file whole. Change content in the editor. Where there is no screen, change
+- **The database owns `data/puppies.json`, `litters.json`, `adults.json`, `reviews.json` and, since
+  2026-12-25, `breeds.json`.** Every publish writes each file whole. Change content in the editor. Where there is no screen, change
   the live D1 with a SQL file and confirm it with a `SELECT`, then bring the file into step.
 - **No buyer data.** A puppy is available, reserved or adopted, and nothing records who.
 - **No deletes.** Photos can be hidden from a puppy's page, reviews can be hidden, litters move to
   past litters. Undo on the Publish screen puts one record back to the site's version.
 - **Identity fails closed.** With no Access audience configured, every request is refused.
+- **A litter names its breed by slug.** A new litter takes the breed chosen, or the one its parents had
+  last time, or the only active one, and it starts at that breed's newest prices. `lib/links.mjs` stops a
+  publish that names a missing breed, litter or parent, or that hides a parent of a current litter.
+- **Breeds and a parent's status have no screen yet.** Change them with a file in `migrations/`.
 - **Each litter carries its own `price`, `cash_price` and `deposit` (since 2026-10-17).** The sales tax
   rate, the Dobermans and legal pages stay in `scripts/scaffold.py`.
 - **Before and after any SQL file against the live database, run `node live-check.mjs`** (or
@@ -37,6 +41,7 @@ Run from this folder. Prepend the working Node first in Git Bash:
 | Task | Command |
 |---|---|
 | Round-trip gate | `node roundtrip.mjs` |
+| Tests | `node faults.test.mjs`, `node breeds.test.mjs`, `node test-fields.mjs`, `node publish-rounds.test.mjs` |
 | Local editor | `preview_start byp-editor` (root launch.json), after `node setup-db.mjs --local` |
 | Simulate a publish | `node local-export.mjs <scratch copy of the repo>`, then run the build there |
 | Deploy the editor | `npx -y wrangler deploy` |

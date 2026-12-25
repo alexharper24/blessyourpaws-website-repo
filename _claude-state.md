@@ -2,7 +2,7 @@
 name: blessyourpaws-website-repo
 description: Project state for Bless Your Paws Puppies, read first every session
 kind: breeder-site
-updated: 2026-12-22
+updated: 2026-12-25
 seo_run: {date: 2026-11-03, mode: plan, proposal: "C:\\Git_Repos\\hs-seo-data\\blessyourpaws\\2026-11-03\\proposal.md", held_back: [g1-money-searches, g1-competitors]}
 gate: G5
 review_url: ""
@@ -57,6 +57,9 @@ open:
   - {id: g5-guide-converts, gate: G5, blocked_on: alex, item: "Buying block (available puppies, price lines, Apply and Waitlist) and four direct-answer FAQ items live on the breed guide since commit 64753bc, 2026-11-23. Stays open until Search Console shows the guide converting impressions to clicks; read at the next monthly check, against 227 impressions at 1.8% clicked in November 1-21"}
   - {id: g5-growth-data, gate: G5, blocked_on: client, item: "The size page has no growth-by-age section because no real figures exist. When this litter is weighed at intervals, or grows up, those numbers are what searchers want and what replaces the parents-based projection"}
   - {id: g5-agreement-cash, gate: G5, blocked_on: alex, item: "The purchase agreement page contradicts itself: its summary says the $2,000 price applies where the balance is paid in cash, its terms say the deposit and balance must both be cash. Legal copy, so not edited"}
+  - {id: editor-v2, gate: G5, blocked_on: claude, item: "Editor version 2, log docs/editor-v2-build.md. Steps 1 (editor faults) and 2 (breeds as data, five files) live 2026-12-25. Next are the new screens, steps 3 to 6, in their own session. No screen yet for breeds or a parent's status"}
+  - {id: breed-wording, gate: G5, blocked_on: alex, item: "Price, legal and guarantee sentences that are wrong for two breeds or two prices, listed in docs/editor-v2-build.md. Two of them are wrong today, because two puppies have their own price"}
+  - {id: havapoo-details, gate: G5, blocked_on: client, item: "Havapoo prices, deposit, go-home kit, introduction, photo, contact and page address are empty in data/breeds.json until Hope gives them. Due Q3 2027"}
   - {id: owner-editor, gate: G5, blocked_on: alex, item: "BUILT AND DEPLOYED 2026-10-16 at admin.blessyourpawspuppies.com (spec docs/owner-editor-spec.md, log docs/editor-build.md, guide docs/editor-guide.md). Waiting on Alex: GITHUB_TOKEN secret, one sign-in and test publish, then invite Hope and Joy. From the first publish the database owns data/puppies, litters, adults and reviews"}
   - {id: remote-signing, gate: G5, blocked_on: client, item: "Remote health guarantee signing built 2026-10-15 (sign.html, guarantee-links.html, PDF via self-hosted jsPDF). Waiting on Hope to confirm the site wording matches her paper guarantee, the new agreement sentence and the disclosure field, then a real test signing. The public guarantee page still describes itself as a summary of the signed copy"}
   - {id: g5-monthly, gate: G5, blocked_on: alex, item: "Monthly Search Console and profile check not running, and no content cluster in progress. A check ran 2026-12-03 (hs-seo-data/blessyourpaws/2026-12-03/summary.md) but no schedule exists yet"}

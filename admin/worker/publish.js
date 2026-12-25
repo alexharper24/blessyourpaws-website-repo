@@ -74,7 +74,8 @@ function stemsIn(files) {
   for (const p of JSON.parse(files[FILES.puppies])) for (const s of p.photos) out.push(['puppies', s]);
   for (const a of JSON.parse(files[FILES.adults])) out.push(['dogs', a.photo]);
   for (const l of JSON.parse(files[FILES.litters])) out.push(['puppies', l.photo]);
-  return out.filter(([, stem]) => stem);   // a new litter has no photo until one is added
+  for (const b of JSON.parse(files[FILES.breeds])) out.push(['puppies', b.photo]);
+  return out.filter(([, stem]) => stem);   // a new litter or breed has no photo until one is added
 }
 
 /** The site as it is now, and what a publish would change. Shared by preview and publish.
@@ -147,7 +148,9 @@ const LABEL = {
   quote: 'review wording', attribution: 'who it is from', hidden: 'shown or hidden',
   price: 'price', cash_price: 'cash price', deposit: 'deposit', photo_alt: 'photo description',
   litter: 'litter', dam: 'mom', sire: 'dad', role: 'mom or dad', registered_name: 'registered name',
-  records: 'linked records', card_breed: 'breed on the card',
+  records: 'linked records', card_breed: 'breed on the card', breed: 'breed',
+  outside_stud: 'own dog or outside stud', plural: 'plural name', mix: 'parent breeds',
+  kit: 'go-home kit', intro: 'introduction', contact: 'who to call', page: 'page address', guides: 'guide pages',
 };
 const MONEY = new Set(['price', 'cash_price', 'deposit']);
 // The key a change of order carries, so Undo can tell it from a record.
@@ -156,13 +159,15 @@ const ORDER = '*order*';
 const usd = (n) => `$${Number(n).toLocaleString('en-US')}`;
 
 /** One changed field in words. Money and the photo description say what they were and are. */
-function describe(f, old, rec) {
+function describe(file, f, old, rec) {
   const label = LABEL[f] || f.replace(/_/g, ' ');
-  if (f === 'status') return `${old.status} to ${rec.status}`;
+  if (f === 'status') return old.status ? `${old.status} to ${rec.status}` : `status ${rec.status}`;
   if (f === 'photos' && rec.photos.length > old.photos.length) {
     const n = rec.photos.length - old.photos.length;
     return `${n} new photo${n === 1 ? '' : 's'}`;
   }
+  if (f === 'outside_stud') return rec.outside_stud ? 'marked as an outside stud' : 'marked as your own dog';
+  if (MONEY.has(f) && file === 'breeds') return `usual ${label} ${old[f] ? usd(old[f]) : 'not set'} to ${rec[f] ? usd(rec[f]) : 'not set'}`;
   if (MONEY.has(f)) {
     // Only a puppy can be without its own price, and then it takes the litter's.
     if (rec[f] === undefined) return `${label} back to the litter's, was ${usd(old[f])}`;
@@ -173,7 +178,7 @@ function describe(f, old, rec) {
   return `${label} changed`;
 }
 
-const PLURAL = { puppies: 'puppies', litters: 'litters', adults: 'parents', reviews: 'reviews' };
+const PLURAL = { puppies: 'puppies', litters: 'litters', adults: 'parents', reviews: 'reviews', breeds: 'breeds' };
 
 function nameOf(file, rec) {
   if (file === 'reviews') return `Review from ${rec.attribution}`;
@@ -200,7 +205,7 @@ export function diffFile(file, was, now, nowKeys = []) {
     const fields = [...new Set([...Object.keys(rec), ...Object.keys(old)])]
       .filter((f) => JSON.stringify(rec[f]) !== JSON.stringify(old[f]));
     if (!fields.length) return;
-    const bits = fields.map((f) => describe(f, old, rec));
+    const bits = fields.map((f) => describe(file, f, old, rec));
     out.push({ file, key, what: `${nameOf(file, rec)}: ${[...new Set(bits)].join('; ')}` });
   });
   if (file !== 'reviews') for (const [id, rec] of a) if (!seen.has(id)) out.push({ file, key: id, what: `${nameOf(file, rec)} is not in the editor` });
@@ -331,7 +336,7 @@ export async function undo(env, file, key, actor) {
     // others still name stays until they are gone.
     const needs = dependents(await exportAll(db(env)), file, key);
     if (needs.length) {
-      const what = file === 'litters' ? 'litter still has puppies' : 'parent is still named';
+      const what = { litters: 'litter still has puppies', adults: 'parent is still named', breeds: 'breed still has litters' }[file];
       return { ok: false, code: 409, error: `This ${what}: ${needs.join(', ')}. Undo ${needs.length === 1 ? 'that' : 'those'} first.` };
     }
     await db(env).run('DELETE FROM records WHERE file = ? AND key = ?', [file, key]);
