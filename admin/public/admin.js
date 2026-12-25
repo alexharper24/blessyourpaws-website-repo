@@ -6,12 +6,12 @@ import {
 } from './ui.js?v=4';
 import { pic } from './photos.js?v=4';
 import {
-  breedOf, breedRec, cashOf, cover, docs, g, kids, litter, litters, load, nameOf, next, pair, parents, priceOf, puppy, ready, review,
+  breedOf, breedRec, cashOf, cover, docs, g, kids, litter, litters, load, nameOf, next, pair, parents, priceOf, puppy, ready, review, waitOf,
 } from './state.js?v=4';
 import {
   addPuppy, changes, editBreed, editLitter, editParent, editPuppy, editReview, namePuppies, newLitter, onRender, openRecord, recordBirth, saved, thumb,
 } from './panels.js?v=4';
-import { factOf, parentWaits, puppyWaits } from './rules.js?v=4';
+import { factOf, parentWaits } from './rules.js?v=4';
 
 let view = 'today'; let filter = 'all';
 const openPast = new Set();
@@ -23,7 +23,7 @@ const forSale = (s) => g.S.puppies.filter((p) => active(p) && p.doc.status === s
 
 // ---- Puppies and litters -------------------------------------------------------------------
 function puppyCard(p) {
-  const d = p.doc; const id = esc(p.key); const wait = puppyWaits(d); const c = cover(d);
+  const d = p.doc; const id = esc(p.key); const wait = waitOf(d); const c = cover(d);
   const st = (s, t) => `<button type="button" data-st="${s}" data-id="${id}" data-f="st:${s}:${id}">${t}</button>`;
   return `<article class="card pup"><button type="button" class="ph" data-a="puppy" data-id="${id}" data-f="ph:${id}" aria-label="Edit ${esc(d.name)}">${c ? pic(c, { w: 640, at: d.focus?.[c] }) : '<span class="none">Add photos</span>'}${tag(d.status)}</button>
     <div class="cb"><h3>${esc(d.name)}<span>${usd(priceOf(d))}</span></h3><p>${d.sex}, ${esc(d.color || 'color not set')}</p><p${wait ? ' class="wait"' : ''}>${wait || `${usd(cashOf(d))} cash, ${plural(d.page_photos.length, 'photo')}`}</p></div>
@@ -76,7 +76,7 @@ async function setStatus(key, status, quiet) {
 
 /** A list to paste into a text: only puppies a family can open on the site. */
 async function copyLeft() {
-  const list = forSale('available').filter((p) => !puppyWaits(p.doc));
+  const list = forSale('available').filter((p) => !waitOf(p.doc));
   if (!list.length) { toast('No puppies are available on the site right now.'); return; }
   const text = list.map((p) => `${p.doc.name}, ${p.doc.sex.toLowerCase()}, ${p.doc.color}. ${usd(priceOf(p.doc))}, or ${usd(cashOf(p.doc))} cash.\n${g.S.site}/puppy-${p.key}`).join('\n\n');
   try {
@@ -93,7 +93,7 @@ function todayView() {
   const add = (t, p, b) => need.push(`<div class="li"><div class="txt"><b>${esc(t)}</b><p>${esc(p)}</p></div>${b}</div>`);
   litters('expecting').forEach((l) => add(`${pair(l.doc)}’s litter is due ${day(l.doc.due)}`, 'Record the birth when the puppies arrive.', btn('Record the birth', 'birth', l.key, 's p')));
   litters('current').filter((l) => !kids(l.key).length).forEach((l) => add(`${pair(l.doc)}’s litter has no puppies yet`, 'Name them, and add photos as you take them.', btn('Name the puppies', 'name', l.key, 's p')));
-  g.S.puppies.filter((p) => active(p) && p.doc.status !== 'adopted' && puppyWaits(p.doc)).forEach((p) => add(p.doc.name, `${puppyWaits(p.doc)}.`, btn('Open', 'puppy', p.key, 's')));
+  g.S.puppies.filter((p) => active(p) && p.doc.status !== 'adopted' && waitOf(p.doc)).forEach((p) => add(p.doc.name, `${waitOf(p.doc)}.`, btn('Open', 'puppy', p.key, 's')));
   litters('current').filter((l) => kids(l.key).length && kids(l.key).every((p) => p.doc.status === 'adopted'))
     .forEach((l) => add(`Every puppy in ${pair(l.doc)}’s litter is adopted`, 'You can move it to past litters. The photos stay in the gallery.', btn('Open the litter', 'litter', l.key, 's')));
   g.S.adults.filter((a) => a.doc.status === 'active' && parentWaits(a.doc).length).forEach((a) => add(a.doc.name, `Not on the parents page until there is ${parentWaits(a.doc).join(' and ')}.`, btn('Open', 'parent', a.key, 's')));

@@ -37,7 +37,7 @@ export async function already(env, once) {
   if (!once) return null;
   if (typeof once !== 'string' || !ONCE.test(once)) throw new HttpError(400, 'Reload the page and try again.');
   const [row] = await db(env).all('SELECT file, key FROM once WHERE id = ?', [once]);
-  return row ? getRecord(env, row.file, row.key) : null;
+  return row ? { ...await getRecord(env, row.file, row.key), again: true } : null;
 }
 
 /**
@@ -87,7 +87,7 @@ export async function commit(env, ops, actor, { once = null, main = 0 } = {}) {
     const m = String(err && err.message);
     const first = once && await already(env, once);
     if (first) return first;
-    if (/once\.file/.test(m)) throw new HttpError(409, 'Someone else saved this a moment ago. Reload to see their change, then make yours.');
+    if (/once\.file/.test(m)) throw new HttpError(409, 'Someone else saved this a moment ago. Close this and open it again to see their change, then make yours.');
     if (/UNIQUE/.test(m)) throw new HttpError(409, 'Two saves arrived at the same moment. Nothing was saved from this one, so try again.');
     throw err;
   }

@@ -79,11 +79,14 @@ export function breedNeeds(b, status = b.status) {
 export const andList = (w) => (w.length < 2 ? w.join('') : `${w.slice(0, -1).join(', ')} and ${w[w.length - 1]}`);
 
 /** What keeps a puppy off the site, in plain words, or '' when it can show. */
-export function puppyWaits(p) {
+export function puppyWaits(p, breed) {
   const need = [];
   if (!p.photos.length) need.push('a photo');
   if (!p.color) need.push('a color');
-  return need.length ? `Not on the site until it has ${andList(need)}` : '';
+  const until = [];
+  if (need.length) until.push(`it has ${andList(need)}`);
+  if (breed && ['coming', 'hidden'].includes(breed.status)) until.push(`${breed.plural || breed.name} are turned on in Breeds`);
+  return until.length ? `Not on the site until ${andList(until)}` : '';
 }
 
 /** What keeps a parent off the parents page. */

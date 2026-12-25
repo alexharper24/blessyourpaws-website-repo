@@ -33,7 +33,7 @@ button,input,select,textarea{font:inherit;color:inherit}a{color:var(--forest)}im
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(236px,1fr));gap:12px;padding:14px}
 .card{border:1px solid var(--edge);border-radius:4px;background:#fff;overflow:hidden;display:flex;flex-direction:column}
 .ph{position:relative;aspect-ratio:3/2;background:var(--empty);width:100%;border:0;padding:0;cursor:pointer;display:block}.ph img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 22%}.ph .tag{position:absolute;left:8px;top:8px}.ph .none{position:absolute;inset:0;display:grid;place-items:center;color:var(--emt);font-weight:600;font-size:14px;text-decoration:underline;text-underline-offset:3px}
-.cb{padding:10px 12px;flex:1}.cb h3{font:600 17px/1.2 Lora,Georgia,serif;margin:0;display:flex;justify-content:space-between;gap:8px}.cb h3 span{font:650 15px system-ui,sans-serif}.cb p{margin:3px 0 0;color:var(--soft);font-size:14px}
+.cb{padding:10px 12px;flex:1}.cb h3{font:600 17px/1.2 Lora,Georgia,serif;margin:0;display:flex;justify-content:space-between;gap:8px}.cb h3,.li b,.dh h2,.lh h2{overflow-wrap:anywhere}.cb h3 span{flex:none;font:650 15px system-ui,sans-serif}.cb p{margin:3px 0 0;color:var(--soft);font-size:14px}
 .ca{display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid var(--rule)}.ca button{min-height:42px;border:0;background:#fff;cursor:pointer;font-weight:600;font-size:14px;border-left:1px solid var(--rule)}.ca button:first-child{border-left:0}.ca button:hover{background:var(--sunk)}
 .gone{border-top:1px solid var(--rule);padding:10px 14px;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}.gone>span{color:var(--soft);font-size:14px}.mini{display:flex;gap:7px;align-items:center;border:0;background:none;cursor:pointer;padding:2px 4px;min-height:40px;font-weight:600;border-radius:4px}.mini:hover{background:var(--sunk)}.mini img,.mini i{width:34px;height:34px;border-radius:4px;object-fit:cover;background:var(--empty)}
 .empty{padding:16px 14px;color:var(--soft)}
@@ -91,6 +91,6 @@ button,input,select,textarea{font:inherit;color:inherit}a{color:var(--forest)}im
 .db{padding:10px}.dh{padding:7px 12px}.df{padding:9px 12px calc(9px + env(safe-area-inset-bottom))}.df>.row:empty{display:none}.df .row .btn.p{flex:2}.df .row:has(.btn:nth-child(3)) .btn.p{order:-1;flex:1 1 100%}.li .txt{flex-basis:130px}.g2.wide{grid-template-columns:minmax(0,1fr)}
 .f input,.f select,.f textarea,.addrow input,.copy,.nm input{font-size:16px!important}.addrow input{min-height:44px}.ck{min-height:44px;align-items:center}.ck input{margin:0}.chips label{min-height:44px;display:flex;align-items:center}
 .nm{grid-template-columns:1fr 1fr}.nm input:first-of-type{grid-column:1;grid-row:1}.nm .seg{grid-column:2;grid-row:1}.nm input[data-n=color]{grid-column:1;grid-row:2}.nm .btn{grid-column:2;grid-row:2}
-.pmenu button{min-height:46px}.phs{grid-template-columns:repeat(3,minmax(0,1fr))}.phs .m{min-width:44px;min-height:44px}.toast{bottom:max(18px,env(safe-area-inset-bottom))}.layer~.toast{bottom:130px}
+.pmenu button{min-height:46px}.phs{grid-template-columns:repeat(3,minmax(0,1fr))}.phs .m{min-width:44px;min-height:44px}.toast{bottom:max(18px,env(safe-area-inset-bottom))}.pb p>a{display:inline-flex;align-items:center;min-height:44px}
 .dlg .row .btn{flex:1}.pick{flex-wrap:nowrap}
 }

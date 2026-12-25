@@ -133,6 +133,9 @@ export async function updatePuppy(env, slug, body, actor) {
     Object.assign(ch, ownPrice(body, (await getRecord(env, 'litters', d.litter)).doc.deposit));
   }
   if ('status' in body) ch.status = oneOf(body.status, STATUSES, 'That is not a status.');
+  if (ch.status && ch.status !== d.status && ch.status !== 'adopted' && (await getRecord(env, 'litters', d.litter)).doc.status === 'past') {
+    no(`${d.name}'s litter is in past litters. Bring the litter back first.`);
+  }
   if ('photos' in body || 'page_photos' in body) Object.assign(ch, photoFields(body, d, await ownedStems(env, 'puppies', slug, d.photos)));
   if ('focus' in body) {
     const f = {};
@@ -202,13 +205,16 @@ export async function createPuppy(env, body, actor) {
 /** Name the puppies: a whole litter in one save. An empty name becomes "Boy 1" until she has one. */
 export async function addPuppies(env, slug, body, actor) {
   const before = await already(env, body.once);
-  if (before) return { ...before, added: 0 };
+  if (before) return { added: 0, again: true };
   const litter = await getRecord(env, 'litters', slug);
   if (litter.doc.status !== 'current') no('New puppies go in a current litter.');
   const rows = body.rows;
   if (!Array.isArray(rows) || !rows.length) no('Add at least one puppy.');
   if (rows.length > 16) no('That is more than 16 puppies. Check the count.');
-  const names = new Set((await all(env, 'puppies')).filter((p) => p.doc.litter === slug).map((p) => p.doc.name.toLowerCase()));
+  const here = (await all(env, 'puppies')).filter((p) => p.doc.litter === slug);
+  // Named from two phones at once, an unnamed litter would come out twice over.
+  if (Number.isInteger(body.had) && body.had !== here.length) no('Puppies were added to this litter since you opened this. Close it and check the litter first.', 409);
+  const names = new Set(here.map((p) => p.doc.name.toLowerCase()));
   const used = [];
   const ops = [];
   for (const r of rows) {
@@ -222,8 +228,11 @@ export async function addPuppies(env, slug, body, actor) {
     const color = text(r.color, 'Color', 60);
     ops.push({ add: 'puppies', key, doc: puppyDoc(key, slug, { name, sex, color }), action: 'add-puppy', detail: [name, color].filter(Boolean).join(', ') });
   }
-  await commit(env, ops, actor, { once: body.once });
-  return { added: ops.length, keys: used };
+  const added = ops.length;
+  // The same check inside the save, for two that arrive together. once.file cannot be empty.
+  ops.unshift({ sql: "INSERT INTO once (id, file, key, created_at) SELECT 'stale', NULL, '', '' WHERE (SELECT count(*) FROM records WHERE file = 'puppies' AND json_extract(doc, '$.litter') = ?) <> ?", params: [slug, here.length] });
+  const r = await commit(env, ops, actor, { once: body.once, main: 1 });
+  return r.again ? { added: 0, again: true } : { added, keys: used };
 }
 
 // ---- litters -------------------------------------------------------------------------------
@@ -269,8 +278,9 @@ function breedFor(body, dam, sire, breeds, litters) {
 /** A new litter ready to save, or the one these dates and parents already belong to. */
 async function planLitter(env, body) {
   const adults = Object.fromEntries((await all(env, 'adults')).map((a) => [a.key, a.doc]));
-  const dam = adults[body.dam];
-  const sire = adults[body.sire];
+  const pick = (k) => (typeof body[k] === 'string' ? adults[body[k]] : null);
+  const dam = pick('dam');
+  const sire = pick('sire');
   if (!dam || dam.role !== 'Mom') no('Choose the mom from the parents on the site.');
   if (!sire || sire.role !== 'Dad') no('Choose the dad from the parents on the site.');
   for (const a of [dam, sire]) if (a.status === 'hidden') no(`${a.name} is hidden from the site, so choose another parent.`);
@@ -329,6 +339,9 @@ export async function createLitter(env, body, actor) {
 /** An expected litter has arrived. It joins the end of the list, where the newest litter goes. */
 async function recordBirth(env, cur, body, actor) {
   const born = bornDate(body.born);
+  if (Math.abs(daysBetween(cur.doc.due, born)) > 45) no(`That is a long way from the due date, ${longDate(cur.doc.due)}. Check the birth date, or change the due date first.`);
+  const breed = (await all(env, 'breeds')).map((b) => b.doc).find((b) => breedOf(cur.doc, [b]));
+  if (breed && breed.status === 'hidden') no(`${breed.plural || breed.name} are hidden. Turn the breed on in Breeds first.`);
   const rest = (await all(env, 'litters')).map((l) => l.doc).filter((l) => l.slug !== cur.key);
   const c = litterClash(rest, { dam: cur.doc.dam, sire: cur.doc.sire, born });
   if (c && c.kind !== 'expecting') no(`There is already a litter from that mom born ${longDate(c.litter.born)}. Check the date.`);
@@ -341,7 +354,9 @@ export async function updateLitter(env, slug, body, actor) {
   const cur = await getRecord(env, 'litters', slug);
   const d = cur.doc;
   if (body.birth) {
-    if (d.status !== 'expecting') no('That birth is already recorded.');
+    // Pressed again after the answer was lost: it is done.
+    if (d.status === 'current' && body.born === d.born) return cur;
+    if (d.status !== 'expecting') no(`That birth is already recorded, on ${longDate(d.born)}.`);
     return recordBirth(env, cur, body, actor);
   }
   const ch = {};
@@ -414,6 +429,22 @@ function withFact(facts, label, value) {
   return [...facts.slice(0, n), [label, value], ...facts.slice(n)];
 }
 
+/** The parents page says the weight and color again in its health lines, so the two always agree. */
+function weightLine(health, was, now) {
+  const say = (a) => (factOf(a, 'Weight') ? `${[factOf(a, 'Weight'), factOf(a, 'Color').toLowerCase()].filter(Boolean).join(', ')}.` : '');
+  if (say(was) === say(now)) return health;
+  const at = health.findIndex(([k]) => k === 'Weight:');
+  if (at < 0) { const n = health[0][0] === 'Registration:' ? 1 : 0; return say(now) ? [...health.slice(0, n), ['Weight:', say(now)], ...health.slice(n)] : health; }
+  if (health[at][1] === say(was)) return say(now) ? health.map((h, i) => (i === at ? ['Weight:', say(now)] : h)) : health.filter((_, i) => i !== at);
+  // Written another way: change only the words that changed.
+  let v = health[at][1];
+  for (const k of ['Weight', 'Color']) {
+    const a = factOf(was, k); const b = factOf(now, k);
+    if (a && b) v = v.includes(a) ? v.replace(a, b) : v.replace(a.toLowerCase(), b.toLowerCase());
+  }
+  return health.map((h, i) => (i === at ? ['Weight:', v] : h));
+}
+
 export async function updateAdult(env, slug, body, actor) {
   const cur = await getRecord(env, 'adults', slug);
   const d = cur.doc;
@@ -448,12 +479,8 @@ export async function updateAdult(env, slug, body, actor) {
     const now = text(body[field], label, 60, { was });
     if (now === was) continue;
     ch.facts = withFact(ch.facts || d.facts, label, now);
-    // The parents page says the weight and color again in its health lines, so both agree.
-    if (was && now) {
-      ch.health = (ch.health || d.health).map(([k, v]) => (k !== 'Weight:' ? [k, v]
-        : [k, v.includes(was) ? v.replace(was, now) : v.replace(was.toLowerCase(), now.toLowerCase())]));
-    }
   }
+  if (ch.facts && (ch.health || d.health).length) ch.health = weightLine(ch.health || d.health, d, { ...d, ...ch });
   if ('photo' in body && body.photo !== d.photo) {
     const ok = await ownedStems(env, 'adults', slug, [d.photo, ...(d.photo_history || [])]);
     if (!ok.has(body.photo)) no('That photo does not belong to this parent.');
@@ -531,8 +558,10 @@ export async function updateBreed(env, slug, body, actor) {
     // Its pages are written by hand and wait on a decision that is not made in here.
     if (slug === 'doberman-pinscher') no('Ask Alex to turn the Doberman Pinschers on. Their pages are set up by hand.');
     if (next !== 'active') {
-      const mine = (await all(env, 'litters')).filter((l) => l.doc.status === 'current' && breedOf(l.doc, [d]));
-      if (mine.length) no(`${d.plural} have a current litter on the site, so the breed stays on until it is in past litters.`);
+      const mine = (await all(env, 'litters')).filter((l) => breedOf(l.doc, [d])).map((l) => l.doc.status);
+      if (d.status === 'active' && mine.includes('current')) no(`${d.plural} have a current litter on the site, so the breed stays on until it is in past litters.`);
+      if (next === 'hidden' && mine.includes('current')) no(`${d.plural} have a current litter, so the breed cannot be hidden until it is in past litters.`);
+      if (next === 'hidden' && mine.includes('expecting')) no(`${d.plural} have a litter expected, so the breed cannot be hidden.`);
       if (d.status === 'active' && (await all(env, 'breeds')).filter((b) => b.doc.status === 'active').length === 1) no(`${d.plural} are the only breed on the site, so this one stays on.`);
     }
     ch.status = next;

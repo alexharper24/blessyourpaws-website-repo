@@ -3,7 +3,7 @@
 // save-together rule, double taps, expected litters, parents, breeds, settings and refusals.
 
 import { setup, checks, who, ACTOR } from './test-support.mjs';
-import { plusDays, breedOfPair, plainStory } from './public/rules.js';
+import { puppyWaits, plusDays, breedOfPair, plainStory } from './public/rules.js';
 import * as S from './worker/store.js';
 import { pending, publish, undo } from './worker/publish.js';
 import { handleUpload } from './worker/uploads.js';
@@ -200,5 +200,52 @@ const photo = (t, file, key) => handleUpload(new Request('https://x/api/uploads'
   check('either parent can be either side', breedOfPair(dog('a', 'Cavalier'), dog('b', 'Bernedoodle'), breeds, [])?.slug === 'mb');
   check('two of one breed are that breed', breedOfPair(dog('a', 'Doberman'), dog('b', 'doberman'), breeds, [])?.slug === 'd');
   check('two Bernedoodles are not guessed at', breedOfPair(dog('a', 'Bernedoodle'), dog('b', 'Bernedoodle'), breeds, []) === null);
+}
+
+// 11. What the first try to break the new screens found (2026-12-25)
+{
+  const t = await setup();
+  const l = await S.createLitter(t.env, { ...PAIR, due: plusDays(today, -2), once: 'form-aaaa1' }, ACTOR);
+  check('a form that arrives again says so', (await S.createLitter(t.env, { ...PAIR, due: plusDays(today, -2), once: 'form-aaaa1' }, ACTOR)).again === true);
+  check('a dog sent as a list is refused', /Choose the mom/.test(await no(() => S.createLitter(t.env, { dam: ['troy'], sire: 'bip-finch', born: BORN }, ACTOR))));
+  check('a birth far from the due date is refused', /long way from the due date/.test(await no(() => S.updateLitter(t.env, l.key, { birth: true, born: plusDays(today, -90), version: l.version }, ACTOR))));
+  const b = await S.updateLitter(t.env, l.key, { birth: true, born: BORN, version: l.version }, ACTOR);
+  const twice = await S.updateLitter(t.env, l.key, { birth: true, born: BORN, version: l.version }, ACTOR);
+  check('recording the same birth again is fine', twice.version === b.version && twice.doc.born === BORN);
+  check('another date is not', /already recorded/.test(await no(() => S.updateLitter(t.env, l.key, { birth: true, born: today, version: b.version }, ACTOR))));
+  const rows = [{ name: '', sex: 'Boy' }, { name: '', sex: 'Girl' }];
+  const both = await Promise.all(['form-bbbb1', 'form-bbbb2'].map((once) => no(() => S.addPuppies(t.env, l.key, { rows, once, had: 0 }, ACTOR))));
+  check('two phones naming one litter save it once', (await S.all(t.env, 'puppies')).filter((p) => p.doc.litter === l.key).length === 2 && both.filter(Boolean).length === 1, both);
+  check('and a form opened before is told', /Puppies were added/.test(await no(() => S.addPuppies(t.env, l.key, { rows, once: 'form-bbbb3', had: 0 }, ACTOR))));
+}
+{
+  const t = await setup();
+  let a = await get(t, 'adults', 'bip-finch');
+  const line = (r) => (r.doc.health.find(([k]) => k === 'Weight:') || [])[1];
+  const set = async (w) => { a = await S.updateAdult(t.env, 'bip-finch', { ...w, version: a.version }, ACTOR); };
+  await set({ weight: '' });
+  check('clearing a weight takes it off the parents page too', line(a) === undefined, a.doc.health);
+  await set({ weight: '21 lbs' });
+  check('and a new one shows the same in both places', line(a) === '21 lbs, ruby.' && a.doc.facts[0][1] === '21 lbs', a.doc.health);
+  await set({ weight: '19 lbs' });
+  check('back to how it was, the record is what it was', JSON.stringify(a.doc) === JSON.stringify(JSON.parse(t.published['data/adults.json']).find((x) => x.slug === 'bip-finch')));
+}
+{
+  const t = await setup();
+  const e = await get(t, 'puppies', 'eden');
+  const l = await get(t, 'litters', e.doc.litter);
+  put(t, 'litters', l.key, { ...l.doc, status: 'past' });
+  check('a puppy in a past litter does not go back on sale', /past litters/.test(await no(() => S.updatePuppy(t.env, 'eden', { status: 'available', version: e.version }, ACTOR))));
+  const h = await get(t, 'breeds', 'havapoo');
+  put(t, 'breeds', 'havapoo', { ...h.doc, status: 'coming' });
+  put(t, 'litters', l.key, { ...l.doc, breed: 'havapoo', status: 'expecting', due: today, born: null, home: null });
+  check('a breed with a litter expected is not hidden', /litter expected/.test(await no(() => S.updateBreed(t.env, 'havapoo', { status: 'hidden', version: h.version }, ACTOR))));
+  put(t, 'breeds', 'havapoo', h.doc);
+  check('nor is a birth recorded in a hidden breed', /are hidden/.test(await no(() => S.updateLitter(t.env, l.key, { birth: true, born: today, version: l.version }, ACTOR))));
+  check('a puppy in a breed that is not on says so', /are turned on in Breeds/.test(puppyWaits({ photos: ['a'], color: 'Red' }, { status: 'coming', plural: 'Havapoos' })) && puppyWaits({ photos: ['a'], color: 'Red' }, { status: 'active' }) === '');
+  const n = await S.createBreed(t.env, { name: 'Eden', plural: 'Edens' }, ACTOR);
+  t.env.FILES.put = async () => {};
+  const u = await photo(t, 'breeds', n.key);
+  check('a breed photo never takes a puppy\'s number', u.stem === 'breed-eden-01', u);
 }
 done();

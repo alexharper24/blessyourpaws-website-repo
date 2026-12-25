@@ -1,7 +1,7 @@
 // Photographs: resized on the phone, checked, put in order, and sent when the panel is saved.
 // Nothing is sent until Save, so closing a panel never leaves half a set behind.
 
-import { $, $$, api, ask, esc, plural, toast } from './ui.js?v=4';
+import { $, $$, api, ask, asks, quiet, esc, plural, toast } from './ui.js?v=4';
 
 const SMALL = 1000;   // short side, in pixels, under which a photo looks soft on a computer
 const DARK = 70;      // mean brightness out of 255
@@ -143,6 +143,7 @@ export function photoBox(host, { stems = [], shown = stems, focus = {}, one = fa
   const outside = () => shutMenu();
   document.addEventListener('click', outside);
 
+  let gone = false;
   host.addEventListener('change', async (e) => {
     if (e.target.type !== 'file') return;
     e.stopPropagation();
@@ -153,6 +154,8 @@ export function photoBox(host, { stems = [], shown = stems, focus = {}, one = fa
     for (const f of files) {
       try { ready.push({ ...(await shrink(f)), file: f.name }); } catch (err) { bad.push(err.message); }
     }
+    await quiet();
+    if (gone) return;   // she closed the panel while they were getting ready
     working = 0;
     const small = ready.filter((r) => r.short < SMALL);
     const dark = ready.filter((r) => r.short >= SMALL && r.light < DARK);
@@ -174,7 +177,7 @@ export function photoBox(host, { stems = [], shown = stems, focus = {}, one = fa
 
   return {
     /** What a panel compares to know something changed. */
-    key: () => items.map((i) => [i.stem || i.src, i.on, i.at || null]),
+    key: () => [working, ...items.map((i) => [i.stem || i.src, i.on, i.at || null])],
     working: () => working > 0,
     waiting: () => items.filter((i) => i.blob).length,
     any: () => items.length > 0,
@@ -203,7 +206,7 @@ export function photoBox(host, { stems = [], shown = stems, focus = {}, one = fa
       };
     },
     single: () => { const i = items[0]; return i && i.stem ? { photo: i.stem, at: i.at || null } : null; },
-    end() { document.removeEventListener('click', outside); items.forEach((i) => i.src && URL.revokeObjectURL(i.src)); },
+    end() { gone = true; document.removeEventListener('click', outside); items.forEach((i) => i.src && URL.revokeObjectURL(i.src)); },
   };
 }
 
@@ -224,7 +227,8 @@ function pickFace({ src, fallback, name, at }) {
       $('[data-r=yes]', box).disabled = !p || !ready;
     };
     const set = (x, y) => { p = [x, y].map((n) => Math.round(Math.max(0, Math.min(100, n)))); show(); };
-    const end = (v) => { box.remove(); done(v); };
+    const end = (v) => { asks(null); box.remove(); done(v || null); };
+    asks(end);
     big.onload = () => { ready = true; show(); };
     big.onerror = () => { if (big.src !== new URL(fallback, location).href) $$('img', box).forEach((i) => { i.src = fallback; }); };
     $$('img', box).forEach((i) => { i.src = src; });

@@ -19,7 +19,8 @@ const FOLDER = { puppies: 'puppies', adults: 'dogs', litters: 'puppies', breeds:
 
 /** The next free number for this record, across its photos and anything uploaded for it. */
 async function nextStem(env, file, rec) {
-  const prefix = rec.slug;
+  // A breed can share a puppy's name, and their photos share a folder.
+  const prefix = file === 'breeds' ? `breed-${rec.slug}` : rec.slug;
   const used = new Set([...(rec.photos || []), rec.photo].filter(Boolean));
   for (const r of await db(env).all('SELECT stem FROM uploads WHERE stem LIKE ?', [`${prefix}-%`])) used.add(r.stem);
   let max = 0;

@@ -2,7 +2,7 @@
 
 import { api, day, todayHere } from './ui.js?v=4';
 import { setPhotoSource } from './photos.js?v=4';
-import { sameBreed } from './rules.js?v=4';
+import { puppyWaits, sameBreed } from './rules.js?v=4';
 
 export const g = { S: null, pend: null, auto: false };
 
@@ -26,6 +26,8 @@ export const pair = (l) => `${nameOf(l.dam)} and ${nameOf(l.sire)}`;
 export const kids = (slug) => g.S.puppies.filter((p) => p.doc.litter === slug);
 export const priceOf = (p) => p.price ?? litter(p.litter).doc.price;
 export const cashOf = (p) => p.cash_price ?? litter(p.litter).doc.cash_price;
+/** What keeps this puppy off the site, its breed included. */
+export const waitOf = (p) => puppyWaits(p, breedOf(litter(p.litter)?.doc || {}));
 export const cover = (p) => p.page_photos[0] || p.photos[0];
 export const ready = (l) => (l.home <= todayHere() ? 'ready to go home' : `ready ${day(l.home)}`);
 export const litters = (status) => g.S.litters.filter((l) => l.doc.status === status);

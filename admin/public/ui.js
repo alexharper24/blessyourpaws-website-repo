@@ -45,6 +45,9 @@ export function toast(msg, { bad = false, act = null } = {}) {
   t.innerHTML = `<span>${esc(msg)}</span>${act ? `<button type="button" class="btn s">${esc(act[0])}</button>` : ''}`;
   if (act) $('button', t).onclick = () => { t.classList.remove('show'); act[1](); };
   t.classList.toggle('bad', bad);
+  // Clear of the buttons at the foot of an open panel.
+  const df = top() && $('.df', top().el);
+  t.style.bottom = df ? `${df.offsetHeight + 12}px` : '';
   t.classList.add('show');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => t.classList.remove('show'), bad || act ? 8000 : 3600);
@@ -60,6 +63,10 @@ const trapTab = (box, e) => {
 
 /** A question over everything. Resolves true for `yes`. `body` is HTML the caller has escaped. */
 let asking = null;
+/** Another box that sits over everything takes Back and Escape while it is open. */
+export const asks = (fn) => { asking = fn; };
+/** Waits for a question already on screen, so a second one never takes its place. */
+export const quiet = async () => { while (asking) await new Promise((r) => { setTimeout(r, 150); }); };
 export function ask(title, body, { yes = 'Yes', no = 'Cancel', danger = false, safe = 'no' } = {}) {
   if (asking) asking(false);
   return new Promise((done) => {
@@ -147,6 +154,7 @@ export function drop() {
   if (p.end) p.end();
   p.el.remove();
   (top() ? top().el : $('#shell')).inert = false;
+  if (top()?.back) top().back();
   if (!stack.length) document.documentElement.classList.remove('locked');
   const back = p.opener && p.opener.isConnected ? p.opener : p.openerId && $(`[data-f="${CSS.escape(p.openerId)}"]`);
   if (back) back.focus({ preventScroll: true }); else if (top()) $('.drawer', top().el).focus({ preventScroll: true });
@@ -174,7 +182,11 @@ export async function closeAll() {
   return true;
 }
 
-/** Run a panel's save: one at a time, buttons off, and a plain sentence in the panel if it fails. */
+let failed = async () => {};
+/** What to do after a save that did not finish: part of it may be stored, so the lists look again. */
+export const onFail = (fn) => { failed = fn; };
+
+/** Run a panel's save: one at a time, the panel held still, and a plain sentence in it if it fails. */
 export async function saving(p, label, fn) {
   if (p.busy) return;
   const err = $('.derr', p.el);
@@ -183,16 +195,23 @@ export async function saving(p, label, fn) {
   const was = main && main.textContent;
   err.hidden = true;
   p.busy = true;
+  // Nothing typed or opened while it saves could be part of what was sent.
+  const body = $('.db', p.el); const at = document.activeElement;
+  if (body.contains(at)) $('.drawer', p.el).focus({ preventScroll: true });
+  body.inert = true;
   btns.forEach((b) => { b.disabled = true; });
   if (main) main.textContent = label;
   p.say = (t) => { if (main) main.textContent = t; };
   try {
     await fn();
   } catch (e) {
+    if (!e.local) await failed(p);
     err.textContent = e.message;
     err.hidden = false;
   } finally {
     p.busy = false;
+    body.inert = false;
+    if (!p.gone && at && body.contains(at)) at.focus({ preventScroll: true });
     btns.forEach((b) => { b.disabled = false; });
     if (main) main.textContent = was;
   }
