@@ -319,10 +319,10 @@
     openDrawer(`Litter born ${fmt(d.born)}`, `<form>${litterFields(d)}
       <h3>Litter photo</h3><p class="fine">Shown at the top of the puppies page. A wide photo of the whole litter works best.</p>
       <div style="max-width:20rem" id="litPhoto">${imgTag(d.photo, '', 'puppies')}</div>
-      <label class="btn btn-small upload" style="margin-top:.5rem">Replace the photo<input type="file" accept="image/*" id="litUp"></label>
+      <label class="btn btn-small upload" style="margin-top:.5rem">${d.photo ? 'Replace the photo' : 'Add a photo'}<input type="file" accept="image/*" id="litUp"></label>
       <label class="f">Describe the photo<span class="hint">Read aloud to visitors who cannot see it, such as "The litter asleep in a row on a blanket".</span>
         <input name="photo_alt" maxlength="140" value="${esc(d.photo_alt || '')}" placeholder="Our Munchkin Bernedoodle litter asleep side by side"></label>
-      <p class="fine" id="litMsg">The old photo is kept, never deleted.</p>
+      <p class="fine" id="litMsg">${d.photo ? 'The old photo is kept, never deleted.' : 'No photo yet. The site shows the first puppy until you add one.'}</p>
       <div class="btn-row"><button class="btn btn-primary" type="submit">Save</button></div></form>
       <div style="margin-top:2rem">${statusBlock}</div>`, (el) => {
       $('#litUp', el).addEventListener('change', async (e) => {
@@ -457,13 +457,14 @@
     if (r.notSetUp) { w.innerHTML = `<div class="head"><div><h1>Publish</h1></div></div><p class="warn">${esc(r.error)}</p>`; return; }
     const last = r.last ? `Last published ${new Date(r.last.finished_at).toLocaleString()} by ${esc(r.last.actor)}.` : 'Nothing has been published from the editor yet.';
     const list = r.changes.length
-      ? `<ul class="changes">${r.changes.map((c) => `<li><span>${esc(c.what)}</span><button class="btn btn-small" data-undo="${esc(c.file)}|${esc(c.key)}">Undo</button></li>`).join('')}</ul>`
+      ? `<ul class="changes">${r.changes.map((c) => `<li><span>${esc(c.what)}</span>${c.key ? `<button class="btn btn-small" data-undo="${esc(c.file)}|${esc(c.key)}">Undo</button>` : ''}</li>`).join('')}</ul>`
       : '<p class="empty">Everything here is already on the site.</p>';
     const missing = r.missing.length ? `<p class="err">These photos are named but cannot be found, so publishing is blocked: ${esc(r.missing.join(', '))}. Tell Alex.</p>` : '';
-    w.innerHTML = `<div class="head"><div><h1>Publish</h1><p class="muted">${last}</p></div></div>${missing}
+    const broken = r.broken.length ? `<p class="err">The site could not be built from this, so publishing is blocked. ${esc(r.broken.join(' '))} Tell Alex.</p>` : '';
+    w.innerHTML = `<div class="head"><div><h1>Publish</h1><p class="muted">${last}</p></div></div>${missing}${broken}
       <h2>Waiting to go on the site</h2>${list}
       ${r.photos ? `<p class="fine">${r.photos} new photo${r.photos === 1 ? '' : 's'} will go with it.</p>` : ''}
-      <div class="btn-row"><button class="btn btn-primary" id="go" ${r.changes.length && !r.missing.length ? '' : 'disabled'}>Publish to the site</button></div>
+      <div class="btn-row"><button class="btn btn-primary" id="go" ${(r.changes.length || r.photos) && !r.missing.length && !r.broken.length ? '' : 'disabled'}>Publish to the site</button></div>
       <p class="fine" id="pubMsg">The site updates about two minutes after you publish.</p>`;
     w.querySelectorAll('[data-undo]').forEach((b) => b.addEventListener('click', async () => {
       const [file, key] = b.dataset.undo.split('|');

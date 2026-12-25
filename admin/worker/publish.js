@@ -11,6 +11,7 @@
 // because that build would fail.
 
 import { exportAll, FILES } from '../lib/files.mjs';
+import { brokenLinks, dependents } from '../lib/links.mjs';
 import { audit, db, NOW } from './store.js';
 
 const API = 'https://api.github.com';
@@ -73,7 +74,7 @@ function stemsIn(files) {
   for (const p of JSON.parse(files[FILES.puppies])) for (const s of p.photos) out.push(['puppies', s]);
   for (const a of JSON.parse(files[FILES.adults])) out.push(['dogs', a.photo]);
   for (const l of JSON.parse(files[FILES.litters])) out.push(['puppies', l.photo]);
-  return out;
+  return out.filter(([, stem]) => stem);   // a new litter has no photo until one is added
 }
 
 /** The site as it is now, and what a publish would change. Shared by preview and publish.
@@ -144,7 +145,35 @@ const LABEL = {
   size: 'expected size', parents_phrase: 'parents sentence', parents_short: 'parents line',
   story: 'story', facts: 'card facts', health: 'health details', photo: 'photo', title: 'title',
   quote: 'review wording', attribution: 'who it is from', hidden: 'shown or hidden',
+  price: 'price', cash_price: 'cash price', deposit: 'deposit', photo_alt: 'photo description',
+  litter: 'litter', dam: 'mom', sire: 'dad', role: 'mom or dad', registered_name: 'registered name',
+  records: 'linked records', card_breed: 'breed on the card',
 };
+const MONEY = new Set(['price', 'cash_price', 'deposit']);
+// The key a change of order carries, so Undo can tell it from a record.
+const ORDER = '*order*';
+
+const usd = (n) => `$${Number(n).toLocaleString('en-US')}`;
+
+/** One changed field in words. Money and the photo description say what they were and are. */
+function describe(f, old, rec) {
+  const label = LABEL[f] || f.replace(/_/g, ' ');
+  if (f === 'status') return `${old.status} to ${rec.status}`;
+  if (f === 'photos' && rec.photos.length > old.photos.length) {
+    const n = rec.photos.length - old.photos.length;
+    return `${n} new photo${n === 1 ? '' : 's'}`;
+  }
+  if (MONEY.has(f)) {
+    // Only a puppy can be without its own price, and then it takes the litter's.
+    if (rec[f] === undefined) return `${label} back to the litter's, was ${usd(old[f])}`;
+    if (old[f] === undefined) return `${label} set to ${usd(rec[f])}, was the litter's`;
+    return `${label} ${usd(old[f])} to ${usd(rec[f])}`;
+  }
+  if (f === 'photo_alt') return `${label} ${old[f] ? `"${old[f]}" to ` : ''}"${rec[f] || ''}"`;
+  return `${label} changed`;
+}
+
+const PLURAL = { puppies: 'puppies', litters: 'litters', adults: 'parents', reviews: 'reviews' };
 
 function nameOf(file, rec) {
   if (file === 'reviews') return `Review from ${rec.attribution}`;
@@ -167,16 +196,22 @@ export function diffFile(file, was, now, nowKeys = []) {
     const key = file === 'reviews' ? (nowKeys[i] || id) : rec.slug;
     const old = a.get(id);
     if (!old) { out.push({ file, key, what: `${nameOf(file, rec)} added` }); return; }
-    const fields = Object.keys(rec).filter((f) => JSON.stringify(rec[f]) !== JSON.stringify(old[f]));
+    // Fields on either copy: one taken off, like a puppy's own price, is a change too.
+    const fields = [...new Set([...Object.keys(rec), ...Object.keys(old)])]
+      .filter((f) => JSON.stringify(rec[f]) !== JSON.stringify(old[f]));
     if (!fields.length) return;
-    const bits = fields.map((f) => (f === 'status'
-      ? `${old.status} to ${rec.status}`
-      : (f === 'photos' && rec.photos.length > old.photos.length)
-        ? `${rec.photos.length - old.photos.length} new photo${rec.photos.length - old.photos.length === 1 ? '' : 's'}`
-        : `${LABEL[f] || f} changed`));
-    out.push({ file, key, what: `${nameOf(file, rec)}: ${[...new Set(bits)].join(', ')}` });
+    const bits = fields.map((f) => describe(f, old, rec));
+    out.push({ file, key, what: `${nameOf(file, rec)}: ${[...new Set(bits)].join('; ')}` });
   });
   if (file !== 'reviews') for (const [id, rec] of a) if (!seen.has(id)) out.push({ file, key: id, what: `${nameOf(file, rec)} is not in the editor` });
+  // The records both copies have, in each one's order.
+  const inNow = new Set((now || []).map(ident));
+  const before = (was || []).map(ident).filter((id) => inNow.has(id));
+  const after = (now || []).map(ident).filter((id) => a.has(id));
+  if (JSON.stringify(before) !== JSON.stringify(after)) out.push({ file, key: ORDER, what: `The ${PLURAL[file]} are in a new order` });
+  // The caller only asks about files that differ, so a difference none of the above can name
+  // is still said out loud. An empty list here would leave Publish switched off.
+  if (!out.length && JSON.stringify(was) !== JSON.stringify(now)) out.push({ file, key: null, what: `A small change to the ${PLURAL[file]}` });
   return out;
 }
 
@@ -193,7 +228,7 @@ export async function pending(env) {
     list.push(...diffFile(file, was, now, keys));
   }
   const [last] = await db(env).all("SELECT actor, finished_at FROM publishes WHERE outcome = 'ok' ORDER BY id DESC LIMIT 1");
-  return { ok: true, changes: list, photos: p.photos.length, missing: p.missing, last: last || null };
+  return { ok: true, changes: list, photos: p.photos.length, missing: p.missing, broken: brokenLinks(p.files), last: last || null };
 }
 
 /**
@@ -206,13 +241,22 @@ export async function pending(env) {
  */
 export async function publish(env, who) {
   if (!env.GITHUB_TOKEN) return { ok: false, code: 503, error: 'Publishing is not set up yet. Alex needs to add the repository token.' };
-  const running = await db(env).all(
-    "SELECT id FROM publishes WHERE finished_at IS NULL AND started_at > datetime('now', '-5 minutes')");
+  // started_at is ISO text ("2026-12-25T..."), so the limit has to be ISO too. SQLite's
+  // datetime() puts a space where the T goes, and every publish since midnight UTC compared as
+  // later than that, so one cut off partway blocked the rest of the day.
+  const limit = new Date(Date.now() - 5 * 60e3).toISOString();
+  await db(env).run(
+    "UPDATE publishes SET finished_at = ?, outcome = 'cut off' WHERE finished_at IS NULL AND started_at <= ?", [NOW(), limit]);
+  const running = await db(env).all('SELECT id FROM publishes WHERE finished_at IS NULL AND started_at > ?', [limit]);
   if (running.length) return { ok: false, code: 409, error: 'A publish is already running. Give it a moment.' };
 
   const p = await plan(env);
   if (p.missing.length) {
     return { ok: false, code: 409, error: `These photos are named but missing, so the site would not build: ${p.missing.join(', ')}. Nothing was published.` };
+  }
+  const broken = brokenLinks(p.files);
+  if (broken.length) {
+    return { ok: false, code: 409, error: `The site could not be built from this, so nothing was published. ${broken.join(' ')} Tell Alex.` };
   }
   const total = p.photos.length;
   if (p.photos.some((u) => !isFresh(u))) {
@@ -267,7 +311,8 @@ export async function undo(env, file, key, actor) {
   const { paths } = await tree(env, head.object.sha);
   const sha = paths.get(FILES[file]);
   const list = sha ? JSON.parse(await blobText(env, sha)) : [];
-  const rows = await db(env).all('SELECT key, doc FROM records WHERE file = ?', [file]);
+  const rows = await db(env).all('SELECT key, doc FROM records WHERE file = ? ORDER BY sort_order, key', [file]);
+  if (key === ORDER) return undoOrder(env, file, list, rows, actor);
   let published = null;
   if (file === 'reviews') {
     const row = rows.find((r) => r.key === key);
@@ -282,6 +327,13 @@ export async function undo(env, file, key, actor) {
     return { ok: false, code: 409, error: 'That review cannot be put back automatically. Edit it back by hand.' };
   }
   if (!published) {
+    // The build looks up every puppy's litter and every litter's parents, so a record that
+    // others still name stays until they are gone.
+    const needs = dependents(await exportAll(db(env)), file, key);
+    if (needs.length) {
+      const what = file === 'litters' ? 'litter still has puppies' : 'parent is still named';
+      return { ok: false, code: 409, error: `This ${what}: ${needs.join(', ')}. Undo ${needs.length === 1 ? 'that' : 'those'} first.` };
+    }
     await db(env).run('DELETE FROM records WHERE file = ? AND key = ?', [file, key]);
     await audit(env, { file, key, action: 'undo', detail: 'not on the site, so taken away', actor });
     return { ok: true, removed: true };
@@ -290,6 +342,19 @@ export async function undo(env, file, key, actor) {
     'UPDATE records SET doc = ?, version = version + 1, updated_at = ?, updated_by = ? WHERE file = ? AND key = ?',
     [JSON.stringify(published), NOW(), actor, file, key]);
   await audit(env, { file, key, action: 'undo', detail: 'put back to the site version', actor });
+  return { ok: true, restored: true };
+}
+
+/** The site's order again. Records the site does not have yet keep their order, after it. */
+async function undoOrder(env, file, list, rows, actor) {
+  const ident = (r) => (file === 'reviews' ? r.attribution : r.slug);
+  const place = new Map(list.map((r, i) => [ident(r), i]));
+  const at = (r) => place.get(ident(JSON.parse(r.doc))) ?? list.length;
+  const order = rows.map((r, i) => [at(r), i, r.key]).sort((x, y) => x[0] - y[0] || x[1] - y[1]);
+  for (let n = 0; n < order.length; n += 1) {
+    await db(env).run('UPDATE records SET sort_order = ? WHERE file = ? AND key = ?', [n, file, order[n][2]]);
+  }
+  await audit(env, { file, action: 'undo', detail: 'order put back to the site version', actor });
   return { ok: true, restored: true };
 }
 

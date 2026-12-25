@@ -20,7 +20,9 @@ def text_of(b):
 
 def main(base):
     same, textsame, diff, missing, new = [], [], [], [], []
-    names = sorted(os.listdir(base))
+    # Subfolders too, so a baseline can hold worker/prices.json beside the pages.
+    names = sorted(os.path.relpath(os.path.join(d, f), base).replace(os.sep, "/")
+                   for d, _, fs in os.walk(base) for f in fs)
     for n in names:
         live = os.path.join(ROOT, "img", n) if n.endswith(".png") else os.path.join(ROOT, n)
         if not os.path.exists(live):

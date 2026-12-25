@@ -126,8 +126,9 @@ table.hist td, table.hist th { text-align: left; padding: .45rem .55rem; border-
 .scrim.show { opacity: 1; pointer-events: auto }
 .toast { position: fixed; left: 50%; bottom: max(1rem, env(safe-area-inset-bottom)); transform: translateX(-50%) translateY(150%);
   z-index: 60; background: var(--forest); color: #fff; padding: .7rem 1.1rem; border-radius: var(--radius); max-width: 92vw;
-  box-shadow: 0 6px 20px rgba(0,0,0,.25); transition: transform .2s }
-.toast.show { transform: translateX(-50%) }
+  box-shadow: 0 6px 20px rgba(0,0,0,.25); transition: transform .2s, opacity .2s; opacity: 0; pointer-events: none }
+/* An empty box is short, so moving it down by its own height never took it off the screen. */
+.toast.show { transform: translateX(-50%); opacity: 1 }
 .toast.bad { background: var(--err) }
 
 @media (max-width: 860px) {

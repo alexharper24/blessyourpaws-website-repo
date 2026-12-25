@@ -274,7 +274,7 @@ export async function createLitter(env, body, actor) {
       'Parents sentence', 200, { required: true }),
     parents_short: text(body.parents_short || `a ${dam.breed} mom and a ${sire.breed} dad`,
       'Short parents line', 120, { required: true }),
-    photo: 'litter-01',
+    photo: null,   // none until one is added; the site shows the first puppy instead
     status: 'current',
     ...m,
   };

@@ -19,7 +19,7 @@ const fails = [];
 const check = (label, ok) => { if (!ok) fails.push(label); };
 const status = async (label, fn) => { try { await fn(); return 'ok'; } catch (e) { return e.status || String(e); } };
 const ver = async (f, k) => (await S.getRecord(env, f, k)).version;
-const pup = JSON.parse(readFileSync(new URL('data/puppies.json', R), 'utf8')).find((p) => p.status === 'available').slug;
+const pup = JSON.parse(readFileSync(new URL('data/puppies.json', R), 'utf8')).find((p) => !('price' in p)).slug;   // one still on its litter's price
 const lit = JSON.parse(readFileSync(new URL('data/litters.json', R), 'utf8'))[0].slug;
 const file = async (n) => (await exportAll(nodeDb(sq)))[`data/${n}.json`];
 const orig = await file('puppies');

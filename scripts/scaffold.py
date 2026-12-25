@@ -381,7 +381,23 @@ PRICE_FACTS = f"""<li><span class="k">Adoption fee</span><span class="v">{PRICE_
 # card the moment a puppy is reserved in the editor.
 M_OPEN = [m for m in MUNCHKINS if m[0] not in SPOKEN_FOR]
 M_TAKEN = [m for m in MUNCHKINS if m[0] in SPOKEN_FOR]
-LITTER_ALT = M_LITTER.get("photo_alt") or "Our Munchkin Bernedoodle litter asleep side by side"
+
+def litter_photo(lt):
+    """(stem, alt, own) for a litter. A litter started in the editor has no photo until one is
+    added (2026-12-25), so until then its first published puppy stands in, and before it has
+    one of those, the newest other litter that has a photo. `own` is False for a stand-in,
+    which takes the usual 3:2 crop rather than the wide shape a whole-litter photo keeps."""
+    if lt.get("photo"):
+        return lt["photo"], lt.get("photo_alt") or "Our Munchkin Bernedoodle litter asleep side by side", True
+    for slug, name, _sex, color, _note in litter_puppies(lt):
+        return page_lead(slug), f"{name}, a {color.lower()} Munchkin Bernedoodle puppy", False
+    for other in reversed(LITTERS):
+        if other.get("photo"):
+            return litter_photo(other)
+    return None, "", False
+
+LITTER_STEM, LITTER_ALT, _own = litter_photo(M_LITTER)
+LITTER_WIDE = " keep-wide" if _own else ""
 
 M_KIT = ["Vaccination and health record", "Examination by our vet", "Microchipped",
          "Signed health guarantee", "Small bag of the food they know", "Collar and leash",
@@ -2776,7 +2792,7 @@ def img_ar(path, fallback="1024/474"):
     except Exception:
         return fallback
 
-KEEP_WIDE_AR = img_ar(f"img/puppies/{M_LITTER['photo']}.jpg")
+KEEP_WIDE_AR = img_ar(f"img/puppies/{LITTER_STEM}.jpg")
 
 def srcset_for(stem):
     """The srcset string for one stem, or "" if it has no derivatives.
@@ -3010,7 +3026,7 @@ def warm_for(path):
                 # this stem in step with the hero in PUPPIES_INTRO: it was jericho-01
                 # until the litter photo took that slot, and warming the stale stem cost
                 # 52KB on every home-page visit while never warming the real hero.
-                "img": [[srcset_for(M_LITTER["photo"]), PHOTO_WIDE, "(min-width:901px)"]]
+                "img": [[srcset_for(LITTER_STEM), PHOTO_WIDE, "(min-width:901px)"]]
                        + [c for c in cards if c[0]]}
     if path == "puppies.html":
         return {"doc": ["what-is-a-munchkin-bernedoodle", "contact"]}
@@ -3212,7 +3228,7 @@ def build_pages():
       <p class="eyebrow">Between litters</p>
       <h1>Munchkin Bernedoodle puppies for sale</h1>
     </div>
-    {desktop_only_img(M_LITTER['photo'], cls='framed hic-photo hide-mobile keep-wide', alt=LITTER_ALT, sizes=PHOTO_WIDE)}
+    {desktop_only_img(LITTER_STEM, cls='framed hic-photo hide-mobile' + LITTER_WIDE, alt=LITTER_ALT, sizes=PHOTO_WIDE)}
     <div class="hic-copy">
       <p class="lede">Every puppy from our last litter has found a family. Waitlist families
         hear about the next litter first, in the order they joined.</p>
@@ -3233,7 +3249,7 @@ def build_pages():
       <p class="eyebrow">{'Hope&rsquo;s litter' if SHOW_DOBERMANS else AVAIL_EYEBROW}</p>
       <h1>Munchkin Bernedoodle puppies for sale</h1>
     </div>
-    {desktop_only_img(M_LITTER['photo'], cls='framed hic-photo hide-mobile keep-wide', alt=LITTER_ALT, sizes=PHOTO_WIDE)}
+    {desktop_only_img(LITTER_STEM, cls='framed hic-photo hide-mobile' + LITTER_WIDE, alt=LITTER_ALT, sizes=PHOTO_WIDE)}
     <div class="hic-copy">
       <p class="lede">{litter_intro(M_LITTER)}. Born
         {M_BORN}. {avail_sentence}</p>
@@ -4037,7 +4053,7 @@ def build_pages():
 </div></section>
 
 {hic_pair('Why littermates grow to different sizes',
-  img_tag(M_LITTER['photo'], cls='framed hic-photo keep-wide', alt=LITTER_ALT, sizes=PHOTO_WIDE),
+  img_tag(LITTER_STEM, cls='framed hic-photo' + LITTER_WIDE, alt=LITTER_ALT, sizes=PHOTO_WIDE),
   '<p>Puppies from the same litter do not all finish at one weight. Each one inherits its own mix from both sides of the cross, so a sister can mature near the bottom of the range while her brother lands near the top. That is why we give a range for the litter instead of a number for each puppy, and why we will tell you what we are seeing in the one you have your eye on.</p>',
   band='band-raise', flip=True)}
 
@@ -4116,7 +4132,7 @@ def build_pages():
       <p class="eyebrow">Breed guide</p>
       <h1>Munchkin Bernedoodle colors and patterns</h1>
     </div>
-    {img_tag(M_LITTER['photo'], cls='framed hic-photo keep-wide', alt=LITTER_ALT, lazy=False, priority=True, sizes=PHOTO_WIDE)}
+    {img_tag(LITTER_STEM, cls='framed hic-photo' + LITTER_WIDE, alt=LITTER_ALT, lazy=False, priority=True, sizes=PHOTO_WIDE)}
     <div class="hic-copy">
       <p class="lede">A Bernedoodle's coat is described by two things: its colors, and
         the pattern they are laid out in. Merle, phantom and parti are patterns. Red,
@@ -4148,7 +4164,7 @@ def build_pages():
 {sibling_links('bernedoodle-colors.html')}
 
 {closing_band('See every puppy in the litter, with their colors.', ('puppies.html', 'See available puppies'), ('waitlist.html', 'Join the waitlist'))}""",
-      og_image=f"img/puppies/{M_LITTER['photo']}.jpg")
+      og_image=f"img/puppies/{LITTER_STEM}.jpg")
 
     # The buying step near the top of the breed guide (2026-11-23 search review). The guide
     # carries most of the site's search impressions, and the page-one results for the breed
