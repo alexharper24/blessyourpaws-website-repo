@@ -22,14 +22,15 @@ sqlite.exec(readFileSync(join(HERE, 'schema.sql'), 'utf8'));
 await seedAll(nodeDb(sqlite), (p) => readFileSync(join(ROOT, p), 'utf8'));
 
 // D1-shaped binding over node:sqlite
+let queries = 0;   // the Free plan also allows 50 database queries a run
 const DB = {
   prepare(sql) {
     const st = sqlite.prepare(sql);
     let args = [];
     const api = {
       bind(...a) { args = a.map((v) => (v instanceof ArrayBuffer ? new Uint8Array(v) : v)); return api; },
-      async all() { return { results: st.all(...args) }; },
-      async run() { const r = st.run(...args); return { meta: { changes: Number(r.changes) } }; },
+      async all() { queries += 1; return { results: st.all(...args) }; },
+      async run() { queries += 1; const r = st.run(...args); return { meta: { changes: Number(r.changes) } }; },
     };
     return api;
   },
@@ -78,16 +79,19 @@ const env = { DB, FILES, GITHUB_TOKEN: 'x', GITHUB_REPO: 'o/r', GITHUB_BRANCH: '
 const who = { email: 'test@example.com', person: { display_name: 'Test' } };
 
 let round = 0;
+let most = 0;
 let res;
 do {
   count = 0;
+  queries = 0;
   round += 1;
   res = await publish(env, who);
+  most = Math.max(most, queries);
   console.log(`round ${round}: ${count} outside requests ->`, res.partial ? `partial ${res.staged}/${res.total}` : res.ok ? `commit ${res.commit}` : res.error);
 } while (res.partial && round < 10);
 
 const photoEntries = lastTree ? lastTree.tree.filter((e) => e.path.startsWith('uploads/')).length : 0;
 const allSha = lastTree ? lastTree.tree.filter((e) => e.path.startsWith('uploads/')).every((e) => e.sha) : false;
-const ok = res.ok && !res.partial && commits === 1 && photoEntries === N && allSha;
-console.log(`${ok ? 'PASS' : 'FAIL'}: ${commits} commit, ${photoEntries} of ${N} photos in it, every photo by staged sha: ${allSha}`);
+const ok = res.ok && !res.partial && commits === 1 && photoEntries === N && allSha && most < 45;
+console.log(`${ok ? 'PASS' : 'FAIL'}: ${commits} commit, ${photoEntries} of ${N} photos in it, every photo by staged sha: ${allSha}, at most ${most} database queries a round`);
 process.exit(ok ? 0 : 1);

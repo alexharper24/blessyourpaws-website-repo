@@ -1,7 +1,7 @@
 # Bless Your Paws owner editor
 
-Hope and Joy keep the puppies, litters, parents and reviews current here, and Publish updates
-blessyourpawspuppies.com about two minutes later. It runs at `https://admin.blessyourpawspuppies.com`
+Hope and Joy keep the puppies, litters, parents, breeds and reviews current here, and sending changes
+updates blessyourpawspuppies.com about two minutes later. It runs at `https://admin.blessyourpawspuppies.com`
 in the Bless Your Paws Puppies Cloudflare account, behind Cloudflare Access.
 
 ## How it fits together
@@ -13,6 +13,9 @@ in the Bless Your Paws Puppies Cloudflare account, behind Cloudflare Access.
 | Content | D1 `blessyourpaws` (`c5b7075d-e7ef-4c75-8cc6-60769532f38a`), table `records`, one row per record |
 | Photos | Resized in the browser to 2400px, held in R2 `blessyourpaws-photos` until published |
 | Publish | One commit to `main` with `data/*.json` and any new `uploads/` photos |
+| Video | Made small in the browser (`public/video.js`), kept in R2 under `video/` and never in GitHub. The site Worker serves `/video/<name>.mp4` with byte ranges (`worker/video.js`) |
+| Timer | A cron each minute (`worker/autopublish.js`), only while `AUTO_PUBLISH` is `on` in `wrangler.jsonc` |
+| Live check | `/build.json` names the commit the site was built from. `worker/livecheck.js` compares it with the last publish and starts one rebuild after 15 minutes |
 | Site build | Workers Builds on the `blessyourpaws` Worker runs `bash scripts/ci-build.sh` |
 
 ## Rules
@@ -27,7 +30,14 @@ in the Bless Your Paws Puppies Cloudflare account, behind Cloudflare Access.
 - **A litter names its breed by slug.** A new litter takes the breed chosen, or the one its parents had
   last time, or the only active one, and it starts at that breed's newest prices. `lib/links.mjs` stops a
   publish that names a missing breed, litter or parent, or that hides a parent of a current litter.
-- **Breeds and a parent's status have no screen yet.** Change them with a file in `migrations/`.
+- **Every save goes through `commit()` in `worker/core.js`.** The changes of one save run as one
+  transaction, each checks the version it was made from, and a form's `once` id is stored with them, so
+  a double tap or a lost answer finds the first save. The answer then carries `again: true`, and the
+  screen brings that record into step with the form.
+- **The rules a screen shows and the rules a save checks are one file,** `public/rules.js`.
+- **An expected litter is never on the site.** `scripts/scaffold.py` reads only current and past litters.
+- **A breed goes on, or to coming soon, only when nothing the site needs is missing** (`breedNeeds`). The
+  Doberman Pinschers are not switched on in the editor, because their pages are written by hand.
 - **Each litter carries its own `price`, `cash_price` and `deposit` (since 2026-10-17).** The sales tax
   rate, the Dobermans and legal pages stay in `scripts/scaffold.py`.
 - **Before and after any SQL file against the live database, run `node live-check.mjs`** (or
@@ -41,10 +51,10 @@ Run from this folder. Prepend the working Node first in Git Bash:
 | Task | Command |
 |---|---|
 | Round-trip gate | `node roundtrip.mjs` |
-| Tests | `node faults.test.mjs`, `node breeds.test.mjs`, `node test-fields.mjs`, `node publish-rounds.test.mjs` |
+| Tests | `node faults.test.mjs`, `node breeds.test.mjs`, `node test-fields.mjs`, `node publish-rounds.test.mjs`, `node saves.test.mjs`, `node autopublish.test.mjs` |
 | Local editor | `preview_start byp-editor` (root launch.json), after `node setup-db.mjs --local` |
 | Simulate a publish | `node local-export.mjs <scratch copy of the repo>`, then run the build there |
-| Deploy the editor | `npx -y wrangler deploy` |
+| Deploy the editor | Raise `?v=` in `public/index.html` and every import in `public/*.js` together, then `npx -y wrangler deploy` |
 | Add the publish token | `npx -y wrangler secret put GITHUB_TOKEN` (Alex only) |
 
 WARNING: `node setup-db.mjs --remote` seeds the live database from the files. It refuses when the
@@ -52,7 +62,7 @@ live database already has records, and must never be forced once an owner has sa
 
 ## Pending
 
-- [ ] Alex adds `GITHUB_TOKEN`, a fine-grained token for this repository only, Contents read and write.
-- [ ] Alex signs in once and makes a test publish.
-- [x] Hope (`hpwtwin1@gmail.com`) invited 2026-10-16, in the people table and the Access policy. Not yet told.
-- [ ] Invite Joy when Alex supplies her address, in the People screen and in the Access policy.
+- [ ] Turn on self-publishing. Cloudflare schedules nothing until the account has a workers.dev name (error
+      10063, 2026-12-25). Then read the waiting changes, set `AUTO_PUBLISH` to `on`, and deploy.
+- [ ] Invite Joy when Alex supplies her address, in Settings and in the Access policy.
+- [ ] Add a video on a real iPhone. It is proven in Chrome on a computer only.

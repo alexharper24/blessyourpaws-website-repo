@@ -42,15 +42,19 @@ function save(env, file, cur, ch, body, actor, action = 'save', extra = {}) {
 
 /** An address nobody has used. Photos of puppies, parents and litters share one folder of sizes,
  *  so a dad called Samuel and a puppy called Samuel must not both be `samuel`. */
-async function freeSlug(env, base, also = []) {
+async function freeSlug(env, base, also = [], known = null) {
   if (!base) no('That name needs at least one letter.');
-  const rows = await db(env).all("SELECT file, key, json_extract(doc, '$.former') AS former FROM records WHERE file IN ('puppies', 'adults', 'litters')");
-  const taken = new Set([...RESERVED_SLUGS, ...also]);
-  for (const r of rows) { taken.add(r.key); for (const f of JSON.parse(r.former || '[]')) taken.add(f); }
-  for (const r of await db(env).all('SELECT DISTINCT owner_key FROM uploads')) taken.add(r.owner_key);
+  const taken = new Set([...(known || await takenSlugs(env)), ...also]);
   let slug = base;
   for (let n = 2; taken.has(slug); n += 1) slug = `${base}-${n}`;
   return slug;
+}
+async function takenSlugs(env) {
+  const rows = await db(env).all("SELECT file, key, json_extract(doc, '$.former') AS former FROM records WHERE file IN ('puppies', 'adults', 'litters')");
+  const taken = new Set(RESERVED_SLUGS);
+  for (const r of rows) { taken.add(r.key); for (const f of JSON.parse(r.former || '[]')) taken.add(f); }
+  for (const r of await db(env).all('SELECT DISTINCT owner_key FROM uploads')) taken.add(r.owner_key);
+  return taken;
 }
 
 // ---- settings ------------------------------------------------------------------------------
@@ -216,6 +220,7 @@ export async function addPuppies(env, slug, body, actor) {
   if (Number.isInteger(body.had) && body.had !== here.length) no('Puppies were added to this litter since you opened this. Close it and check the litter first.', 409);
   const names = new Set(here.map((p) => p.doc.name.toLowerCase()));
   const used = [];
+  const known = await takenSlugs(env);
   const ops = [];
   for (const r of rows) {
     const sex = oneOf(r.sex, SEXES, 'Choose boy or girl for each puppy.');
@@ -223,7 +228,7 @@ export async function addPuppies(env, slug, body, actor) {
     if (!name) for (let n = 1; !name; n += 1) if (!names.has(`${sex} ${n}`.toLowerCase())) name = `${sex} ${n}`;
     if (names.has(name.toLowerCase())) no(`Two puppies in this litter are called ${name}.`);
     names.add(name.toLowerCase());
-    const key = await freeSlug(env, slugify(name), used);
+    const key = await freeSlug(env, slugify(name), used, known);
     used.push(key);
     const color = text(r.color, 'Color', 60);
     ops.push({ add: 'puppies', key, doc: puppyDoc(key, slug, { name, sex, color }), action: 'add-puppy', detail: [name, color].filter(Boolean).join(', ') });

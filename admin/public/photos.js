@@ -1,7 +1,7 @@
 // Photographs: resized on the phone, checked, put in order, and sent when the panel is saved.
 // Nothing is sent until Save, so closing a panel never leaves half a set behind.
 
-import { $, $$, api, ask, asks, quiet, esc, plural, toast } from './ui.js?v=4';
+import { $, $$, api, ask, asks, quiet, esc, plural, toast } from './ui.js?v=5';
 
 const SMALL = 1000;   // short side, in pixels, under which a photo looks soft on a computer
 const DARK = 70;      // mean brightness out of 255

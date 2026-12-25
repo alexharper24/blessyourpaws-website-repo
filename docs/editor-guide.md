@@ -1,74 +1,92 @@
 # Your website editor
 
 Go to **admin.blessyourpawspuppies.com** on your phone or computer and tap **Google** to sign in
-with your Gmail account. If that ever gives you trouble, type your email address instead and
-Cloudflare emails you a code. You stay signed in for 30 days.
+with your Gmail account. If that ever gives you trouble, type your email address instead and you
+get a code by email. You stay signed in for 30 days.
 
-Nothing you change shows on the website until you press **Publish**. Then the site updates in about
-two minutes.
+On a phone, tap **Menu** at the top to move around. It opens on **Today**, which lists only things
+that need you, such as a puppy with no photo.
+
+## Sending your changes to the site
+
+Saving keeps your work here. To put it on the site, open **Changes** at the bottom of the menu and
+tap **Send now**. The site updates in about two minutes.
+
+**Changes** lists everything waiting, and **Undo** beside a line puts that one thing back to how it is
+on the site now. The line above the Changes button tells you whether anything is waiting.
+
+If you start typing and close something by accident, the editor asks before anything is lost.
 
 ## When a puppy is reserved or adopted
 
-A family who pays the deposit or the full price online does this for you. The puppy is marked
-Reserved or Adopted on the site within a few minutes, you get an email with a link to the payment
-in Stripe, and **History** shows the change from **stripe**. A balance payment changes nothing.
+A family who pays the deposit or the full price online does this for you. The puppy is marked on the
+site within a few minutes and you get an email. You have nothing to send.
 
-For a payment taken by phone or in cash:
+For a payment by phone or in cash, open **Puppies and litters** and tap **Reserve** or **Adopted** on
+the puppy's card. If you tapped the wrong one, tap **Undo** in the message that comes up. Then send
+your changes.
 
-1. Open **Puppies**.
-2. Tap **Reserved** or **Adopted** beside the puppy.
-3. Open **Publish** and tap **Publish to the site**.
+**Copy who is left** gives you a short list of the puppies still for sale, ready to paste in a text.
 
-The site takes the price and the deposit buttons off that puppy for you.
+## To add a puppy
 
-## To add photos of a puppy
+1. Tap **Add a puppy**.
+2. Choose the litter. For a new litter, tap **New litter**, pick the mom and dad and enter the birth
+   date. The breed and the go-home date fill in for you.
+3. Fill in the name, boy or girl, and color.
+4. Add photos, then tap **Add the puppy**. **Save and add another** keeps you in the same litter.
 
-1. In **Puppies**, tap the puppy's name.
-2. Tap **Add photos** and choose them from your phone.
-3. Tap **Save**, then publish.
+If the mom or dad is not in the list, tap **Add a mom** or **Add a dad** beside it. Saving brings you
+back with everything you typed still there.
 
-The first photo is the cover on the cards and the puppy's page. Use the arrows to move a photo
-earlier or later, and **Hide** to take it off the puppy's page. Hidden photos stay in the gallery,
-and photos are never deleted.
+A puppy shows on the site once it has a photo and a color.
 
-## When a new litter is born
+## When a litter is on the way
 
-1. Open **Litters** and tap **Start a new litter**.
-2. Choose the mom and dad, then enter the birth date and the expected size. The prices start at
-   the last litter's, so change them only if this litter's price is different.
-3. In **Puppies**, tap **Add a puppy to this litter** for each puppy.
-4. Add a photo to each puppy, then publish.
+1. Tap **Start a litter**, pick the mom and dad, and enter the due date. Only you see it.
+2. When they arrive, tap **Record the birth** and enter the date and how many boys and girls.
+3. Name the puppies, or leave names empty and they are saved as "Boy 1" and "Girl 1" for now.
+4. Add a photo to each puppy, then send your changes.
 
-A puppy shows on the site once it has a photo.
+## Photos
 
-## To change the price or the deposit
+Open the puppy and tap **Add photos**. You can choose several at once. New ones go first, and the
+first one is the cover. Tap the three dots on a photo to make it the cover, set the face so it is
+never cut off, move it, or hide it from the page. Photos are never deleted.
 
-Open the litter in **Litters**, change **Price**, **Cash price** or **Deposit**, tap **Save**, then
-publish. Use whole dollars before sales tax. Every puppy in the litter and the online payments
-change together.
+The editor tells you if a photo is small or dark, and you can use it anyway.
 
-To price one puppy differently, open the puppy in **Puppies** and fill in both **Price for this
-puppy** and **Cash price for this puppy**, then save and publish. Clear both to go back to the
-litter's prices. The deposit is always the litter's.
+## A video
 
-The rest of the site follows along when you publish. The price page, the breed guide, the
-application and the others show the price of the puppies still for sale, or a range such as
-$1,552 to $2,060 when they differ.
+Open the puppy and tap **Add a video**. Hold the phone sideways when you film. The editor uses up to
+one minute and plays it without sound. Getting it ready takes about as long as the video, so keep the
+page open, watch it once, then tap **Save**.
 
-## To change the litter photo
+## Prices
 
-Open the litter in **Litters**, tap **Replace the photo**, describe the photo in a few words, tap
-**Save**, then publish. It shows at the top of the puppies page. The old photo is kept.
+Open the litter to change the price, cash price or deposit for every puppy in it. To price one puppy
+differently, open that puppy and fill in both prices. Empty both to go back to the litter's price.
+Use whole dollars, before sales tax. The deposit is always the litter's.
 
-## The size note
+## Moms and dads
 
-The note under each puppy's expected size names the parents and their weights. It reads the
-**Weight** line on each parent's card in **Parents**, so update the weight there.
+Open **Moms and dads** to change a photo, weight or the few sentences about a dog, or to add one.
+Choose **Outside stud** for a dad who is not yours, and the site never says he lives with you.
+**Retire** takes a dog off the parents page once no litter of theirs is on the site, and you can
+bring them back.
+
+A health result shows on the site only with its record, so send the record to Alex and he adds both.
+
+## Breeds
+
+**Breeds** holds each breed's usual prices, what goes home with every puppy, its photo and what its
+page says. A breed can be **On the site**, **Coming soon** or **Hidden**. If something is missing, the
+editor tells you what it still needs before it can go on.
 
 ## When every puppy in a litter is adopted
 
-Open the litter in **Litters** and tap **Move to past litters**, then publish. Its puppy pages come
-off the site, and links to them go to the puppies page. Its photos stay in the gallery.
+Open the litter and tap **Move to past litters**, then send your changes. The puppies' own pages come
+off the site and their photos stay in the gallery.
 
 ## Reviews
 
@@ -76,5 +94,5 @@ Open **Reviews** and tap **Add a review**. Type it word for word, as the family 
 
 ## If something looks wrong
 
-The **Publish** screen lists every change waiting to go on the site, and **Undo** puts one back to
-how it is on the site now. If you are stuck, call or text Alex.
+Open **History** to see who changed what. If someone else changed a puppy while you had it open, the
+editor asks you to close it and open it again. If you are stuck, call or text Alex.

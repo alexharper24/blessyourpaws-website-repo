@@ -3,15 +3,15 @@
 
 import {
   $, $$, api, ask, box, cash, closeAll, day, esc, fld, isOpen, onBack, open, plural, post, saving, tag, toast, usd, values,
-} from './ui.js?v=4';
-import { pic } from './photos.js?v=4';
+} from './ui.js?v=5';
+import { pic } from './photos.js?v=5';
 import {
   breedOf, breedRec, cashOf, cover, docs, g, kids, litter, litters, load, nameOf, next, pair, parents, priceOf, puppy, ready, review, waitOf,
-} from './state.js?v=4';
+} from './state.js?v=5';
 import {
   addPuppy, changes, editBreed, editLitter, editParent, editPuppy, editReview, namePuppies, newLitter, onRender, openRecord, recordBirth, saved, thumb,
-} from './panels.js?v=4';
-import { factOf, parentWaits } from './rules.js?v=4';
+} from './panels.js?v=5';
+import { factOf, parentWaits } from './rules.js?v=5';
 
 let view = 'today'; let filter = 'all';
 const openPast = new Set();
@@ -202,10 +202,13 @@ function status() {
   else if (r?.error) [dot, say] = ['b', 'Could not check the site. Your work is saved here.'];
   else if (n) [dot, say] = ['w', `${plural(n, 'change')} saved. Open Changes to send.`];
   else if (l?.site === 'missing') [dot, say] = ['b', 'The site did not take the last update. Tell Alex.'];
+  else if (l?.site === 'unknown') [dot, say] = ['w', 'Sent. The editor could not check that the site has updated.'];
   else if (l?.site === 'building') [dot, say] = ['w', 'Sent. The site is updating now, usually in a minute or two.'];
   else if (r) say = 'The site is up to date.';
   const html = `<span class="dot ${dot}"></span><span>${esc(say)}</span>`;
   if ($('#status').innerHTML !== html) $('#status').innerHTML = html;
+  // On a phone the menu is shut, so anything in motion or wrong also shows under the bar.
+  $('#status2').innerHTML = dot ? html : ''; $('#status2').hidden = !dot;
 }
 let asked = 0; let timer;
 /** What is waiting, then where it has got to. Asks again on its own while something is on its way. */
@@ -215,14 +218,14 @@ async function refresh(full = true) {
   try { g.live = await api('/api/status'); } catch { /* the next look will do */ }
   const moved = was && g.live && (was.waiting !== g.live.waiting || was.sending !== g.live.sending);
   if (n === asked) status();
-  if (full || moved || !g.pend) {
+  if (full || moved || !g.pend || g.pend.error) {
     let r;
     try { r = await api('/api/publish'); } catch (err) { r = { error: err.message }; }
     if (n !== asked) return;
-    g.pend = r; status();
+    g.pend = r; status(); if (g.redraw) g.redraw();
   }
   const l = g.live;
-  if (n === asked && l && (l.waiting || l.sending || l.failed || l.site === 'building')) timer = setTimeout(() => (document.hidden ? null : refresh(false)), 15000);
+  if (n === asked && ((g.pend?.error && !g.pend.notSetUp) || (l && (l.waiting || l.sending || l.failed || l.site === 'building')))) timer = setTimeout(() => (document.hidden ? null : refresh(false)), 15000);
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && g.S) refresh(); });
 

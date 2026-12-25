@@ -12,6 +12,7 @@ import { autoOn } from './autopublish.js';
 
 export const FIRST_LOOK = 60;
 export const WAIT_SECONDS = 900;
+export const LOOK_AGAIN = 600;   // after a miss, or when the site could not be read
 const ago = (iso, now) => (now - Date.parse(iso)) / 1000;
 
 async function liveCommit(env) {
@@ -21,9 +22,11 @@ async function liveCommit(env) {
     return /^[0-9a-f]{40}$/.test(String(commit)) ? commit : null;
   } catch { return null; }
 }
+/** true or false, or null when GitHub cannot say just now. */
 async function carries(env, sha, live) {
   if (live === sha) return true;
-  const c = await gh(env, `/compare/${sha}...${live}`);
+  const c = await gh(env, `/compare/${sha}...${live}`).catch(() => null);
+  if (!c) return null;
   return c.status === 'identical' || c.status === 'ahead';
 }
 async function rebuild(env, sha) {
@@ -41,16 +44,19 @@ export async function liveCheckTick(env, now = Date.now()) {
   const d = db(env);
   const [p] = await d.all(`SELECT p.id, p.commit_sha, p.finished_at, c.state, c.checked_at FROM publishes p LEFT JOIN live_checks c ON c.publish_id = p.id
     WHERE p.outcome = 'ok' AND p.commit_sha IS NOT NULL ORDER BY p.id DESC LIMIT 1`);
-  if (!p || (p.state && p.state !== 'retried')) return { did: 'nothing' };
-  const since = ago(p.state ? p.checked_at : p.finished_at, now);
+  if (!p || p.state === 'live') return { did: 'nothing' };
+  if (['missing', 'unknown'].includes(p.state) && ago(p.checked_at, now) < LOOK_AGAIN) return { did: 'nothing' };
+  const since = ago(p.state === 'retried' ? p.checked_at : p.finished_at, now);
   if (since < FIRST_LOOK) return { did: 'wait' };
   const mark = (state, retry = null) => d.run(
     'INSERT INTO live_checks (publish_id, state, checked_at, retry_sha) VALUES (?, ?, ?, ?) ON CONFLICT(publish_id) DO UPDATE SET state = excluded.state, checked_at = excluded.checked_at, retry_sha = coalesce(excluded.retry_sha, retry_sha)',
     [p.id, state, new Date(now).toISOString(), retry]);
   const live = await liveCommit(env);
-  if (live && await carries(env, p.commit_sha, live)) { await mark('live'); return { did: 'live' }; }
+  const has = live ? await carries(env, p.commit_sha, live) : null;
+  if (has) { await mark('live'); return { did: 'live' }; }
   if (since < WAIT_SECONDS) return { did: 'wait' };
-  if (!live) { await mark('unknown'); return { did: 'unknown' }; }
+  if (p.state === 'missing') { await mark('missing'); return { did: 'missing' }; }
+  if (has === null) { if (p.state !== 'retried') await mark('unknown'); return { did: 'unknown' }; }
   if (p.state === 'retried') { await mark('missing'); return { did: 'missing' }; }
   // Marked first, so a failure partway never pushes a second empty commit.
   await mark('retried');

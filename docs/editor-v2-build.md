@@ -1,7 +1,7 @@
 ---
 project: Bless Your Paws editor, version 2
 updated: 2026-12-25
-scope: "Build steps 1 (four faults in the live editor) and 2 (the site follows a litter's breed and parents). The new screens are a later session"
+scope: "Steps 1 (editor faults) and 2 (breeds as data), then stages A to D (steps 3 to 6), the new screens and publishing by itself"
 approved: {by: Alex, on: 2026-12-25}
 gate: "With today's data every page, worker/prices.json and sitemap.xml are the same bytes as before (scripts/compare_build.py)"
 step_1:
@@ -18,6 +18,15 @@ step_2:
   - {id: migration, status: done, what: "Live database: records CHECK, breed rows, litter breed by slug, parent status and outside stud. Backed up, rehearsed twice, applied 2026-12-25, and the live export matches all five files"}
   - {id: prove, status: done, what: "Second Munchkin litter and a Havapoo litter built in a scratch copy, never committed"}
   - {id: live-check, status: done, what: "Live pages, checkout prices, site checks, editor sign-in. Every live page is identical to the build, Joshua and Caleb at $1,552 with a $500 deposit"}
+stages:
+  - {id: A, status: live, on: 2026-12-25, commit: 24e12d4, what: "New look, puppies and litters on one page, puppy, litter and parent panels, a warning before typed work is lost"}
+  - {id: B, status: live, on: 2026-12-25, commit: 24e12d4, what: "Add a puppy with a new litter, mom or dad over the form, expected litters, record the birth, name the puppies"}
+  - {id: C, status: live, on: 2026-12-25, commit: 24e12d4, what: "Breeds and Settings. Havapoo is still hidden"}
+  - {id: D, status: partly live, what: "Live: Today, photo tools, video, live check code. Off: publishing by itself (AUTO_PUBLISH is off)"}
+  - {id: migration-003, status: done, on: 2026-12-25, what: "Five new empty tables on the live database. Backed up, rehearsed twice, applied, read back, live matches all five files"}
+open:
+  - {id: cron, blocked_on: alex, what: "Cloudflare schedules nothing until the account has a workers.dev name (error 10063). The deploy itself worked"}
+  - {id: auto-on, blocked_on: cron, what: "Read the live waiting changes, set AUTO_PUBLISH to on, deploy, and change the sending section of docs/editor-guide.md"}
 ---
 
 # Editor version 2, build log
@@ -53,3 +62,45 @@ These sentences were not changed, because they are legal, guarantee, health or p
 - Health guarantee and signing page: one guarantee would cover both breeds.
 - Home, puppies and parents pages: what each puppy goes home with is stated for every puppy.
 - Process page: the shedding answer, and moving a deposit to another available puppy, assume one breed.
+
+## Stages A to D
+
+Stages A, B and C were ready together, so they went live as one deploy, in this order: the generator
+and site Worker, migration 003 on the live database, then the editor. The old editor worked at every
+point between.
+
+**What changed on the public site.** One thing, on purpose. The photo of Bip Finch was described to screen
+readers as "our Cavalier King Charles Spaniel" and now says "a Cavalier King Charles Spaniel", because
+he is an outside stud. That is 13 image descriptions. No visible word, price or page changed.
+
+**What an expected litter shows.** Nothing. The generator reads only current and past litters.
+
+**Different from the mock-up**
+
+- An expected litter has Not happening, because some do not.
+- The litter panel keeps the litter photo, its description and the two sentences about the parents,
+  because the site uses them.
+- A coming breed needs a name, its plural, a few sentences and a photo before it can show.
+- Health records are added by Alex. The panel says so.
+- Reviews move with up and down. The breed photo has no face setting.
+- Until publishing by itself is on, the line over Changes says to open Changes to send.
+
+**Video.** The browser makes the small file, so nothing was bought: 1080 by 720, no sound, one minute at
+most. A 23 second, 10.3 MB clip came out at 5.8 MB. It is stored in R2 and served by the site with byte
+ranges, and never goes to GitHub. A browser that cannot do it says so in plain words. The server takes
+at most 25 MB.
+
+**First try at breaking it.** A tester with fresh eyes found 17 problems before anything was deployed, and
+all are fixed. The causes were few: a retry after a lost answer kept the first version of the form, a
+failed save left the lists stale, and a panel could be typed in while it saved. Fifteen tests in
+`admin/saves.test.mjs` cover the server side.
+
+**Second try at breaking it.** A second tester took publishing, the live check and video, and found 16 more.
+All are fixed. The serious two could put a puppy a family had paid for back up for sale: a publish read
+the data before the branch, and Undo wrote without checking that the puppy had not changed. The others
+were wrong words on the status line, one database query per photo, a refusal that never counted as a
+failure, and videos with a frozen ending. `admin/autopublish.test.mjs` has 50 checks now, and the photo
+test counts database queries.
+
+**Wording, approved by Alex on 2026-12-25.** The price page and the colors page said every puppy in the
+litter is the same price. Both now say "Each puppy's price is on its own page." No other page says it.

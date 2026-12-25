@@ -2,13 +2,13 @@
 
 import {
   $, $$, api, ask, box, cash, close, closeAll, day, dirty, drop, esc, fld, isOpen, onFail, onceId, open, opt, plural, post, saving, seg, tag, toast, todayHere, top, usd, values,
-} from './ui.js?v=4';
-import { photoBox, pic } from './photos.js?v=4';
-import { videoBox } from './video.js?v=4';
+} from './ui.js?v=5';
+import { photoBox, pic } from './photos.js?v=5';
+import { videoBox } from './video.js?v=5';
 import {
   adult, breedNames, breedOf, breedRec, docs, g, kids, litter, litters, load, next, pair, parents, puppy, review, nameOf, waitOf,
-} from './state.js?v=4';
-import { andList, breedNeeds, breedOfPair, daysBetween, factOf, goHome, isDate, litterClash, longDate, parentWaits, plainStory, plusDays } from './rules.js?v=4';
+} from './state.js?v=5';
+import { andList, breedNeeds, breedOfPair, daysBetween, factOf, goHome, isDate, litterClash, longDate, parentWaits, plainStory, plusDays } from './rules.js?v=5';
 
 let render = () => {};
 export const onRender = (fn) => { render = fn; };
@@ -556,5 +556,6 @@ export function changes(refresh) {
     $('[data-h]', me.el).textContent = r.changes.length ? (g.auto ? 'These go to the site by themselves about two minutes after your last change.' : 'These stay here until you press Send now.') : '';
     if (!me.busy) $('[data-do=send]', me.el).disabled = !(r.changes.length || r.photos) || stop.length > 0;
   };
+  g.redraw = draw;   // the timer can send these while this is open
   refresh().then(draw);
 }

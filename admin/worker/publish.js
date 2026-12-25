@@ -14,6 +14,7 @@ import { exportAll, FILES } from '../lib/files.mjs';
 import { brokenLinks, dependents } from '../lib/links.mjs';
 import { changeWords, nameOf } from '../lib/words.mjs';
 import { audit, db, NOW } from './store.js';
+import { atVersion } from './core.js';
 
 const API = 'https://api.github.com';
 
@@ -87,9 +88,11 @@ function stemsIn(files) {
  * stagePhotos() below, and only their records are listed here.
  */
 async function plan(env) {
-  const files = await exportAll(db(env));
+  // The branch first, then the data. A payment that commits its own status in between then makes
+  // GitHub refuse this commit. The other way round, this put a paid puppy back up for sale.
   const head = await gh(env, `/git/ref/heads/${env.GITHUB_BRANCH}`);
   const parent = head.object.sha;
+  const files = await exportAll(db(env));
   const { treeSha, paths, truncated } = await tree(env, parent);
   if (truncated) throw new Error('The repository listing came back truncated, so what changed cannot be known.');
 
@@ -127,16 +130,25 @@ function isFresh(u) {
 async function stagePhotos(env, photos) {
   const todo = photos.filter((u) => !isFresh(u)).slice(0, PHOTOS_PER_ROUND);
   const missing = [];
-  for (const u of todo) {
-    const obj = await env.FILES.get(u.key);
-    if (!obj) { missing.push(u.stem); continue; }
-    const blob = await gh(env, '/git/blobs', {
-      method: 'POST',
-      body: JSON.stringify({ content: toBase64(await obj.arrayBuffer()), encoding: 'base64' }),
-    });
-    await db(env).run('UPDATE uploads SET blob_sha = ?, staged_at = ? WHERE key = ?', [blob.sha, NOW(), u.key]);
-    u.blob_sha = blob.sha;
-    u.staged_at = NOW();
+  const done = {};
+  try {
+    for (const u of todo) {
+      const obj = await env.FILES.get(u.key);
+      if (!obj) { missing.push(u.stem); continue; }
+      const blob = await gh(env, '/git/blobs', {
+        method: 'POST',
+        body: JSON.stringify({ content: toBase64(await obj.arrayBuffer()), encoding: 'base64' }),
+      });
+      done[u.key] = blob.sha;
+      u.blob_sha = blob.sha;
+      u.staged_at = NOW();
+    }
+  } finally {
+    // One statement for the round, and kept when GitHub stops partway. D1 allows 50 queries a run
+    // on the Free plan, so one per photo would run out.
+    if (Object.keys(done).length) {
+      await db(env).run('UPDATE uploads SET staged_at = ?1, blob_sha = (SELECT value FROM json_each(?2) j WHERE j.key = uploads.key) WHERE key IN (SELECT j.key FROM json_each(?2) j)', [NOW(), JSON.stringify(done)]);
+    }
   }
   return { sent: todo.length - missing.length, missing };
 }
@@ -212,6 +224,8 @@ export async function publish(env, who) {
   const running = await db(env).all('SELECT id FROM publishes WHERE finished_at IS NULL AND started_at > ?', [limit]);
   if (running.length) return { ok: false, code: 409, running: true, error: 'A publish is already running. Give it a moment.' };
 
+  // Before the data is read, so a save made while this runs counts as still waiting.
+  const began = NOW();
   const p = await plan(env);
   if (p.missing.length) {
     return { ok: false, code: 409, error: `These photos are named but missing, so the site would not build: ${p.missing.join(', ')}. Nothing was published.` };
@@ -234,7 +248,8 @@ export async function publish(env, who) {
   const summary = { files: [...p.changed.map((c) => c.path), ...p.photos.map((u) => u.repo_path)], photos: total };
   const [{ id }] = await db(env).all(
     'INSERT INTO publishes (actor, summary_json, started_at) VALUES (?, ?, ?) RETURNING id',
-    [who.email, JSON.stringify(summary), NOW()]);
+    [who.email, JSON.stringify(summary), began]);
+  let commit = null;
   try {
     // Text files go into the tree inline, so they cost no request of their own.
     const entries = [
@@ -244,7 +259,7 @@ export async function publish(env, who) {
     const newTree = await gh(env, '/git/trees', { method: 'POST', body: JSON.stringify({ base_tree: p.treeSha, tree: entries }) });
     const n = total;
     const d = p.changed.length;
-    const commit = await gh(env, '/git/commits', {
+    commit = await gh(env, '/git/commits', {
       method: 'POST',
       body: JSON.stringify({
         message: `Update from the editor\n\nPublished by ${who.person.display_name || who.email} from the Bless Your Paws editor.\n`
@@ -253,8 +268,14 @@ export async function publish(env, who) {
         parents: [p.parent],
       }),
     });
-    await gh(env, `/git/refs/heads/${env.GITHUB_BRANCH}`, { method: 'PATCH', body: JSON.stringify({ sha: commit.sha, force: false }) });
-    for (const u of p.photos) await db(env).run('UPDATE uploads SET committed = 1 WHERE key = ?', [u.key]);
+    try {
+      await gh(env, `/git/refs/heads/${env.GITHUB_BRANCH}`, { method: 'PATCH', body: JSON.stringify({ sha: commit.sha, force: false }) });
+    } catch (err) {
+      // GitHub may have moved the branch and only the answer was lost, so look before saying it failed.
+      const now = await gh(env, `/git/ref/heads/${env.GITHUB_BRANCH}`).catch(() => null);
+      if (!now || now.object.sha !== commit.sha) throw err;
+    }
+    if (n) await db(env).run('UPDATE uploads SET committed = 1 WHERE key IN (SELECT value FROM json_each(?))', [JSON.stringify(p.photos.map((u) => u.key))]);
     await db(env).run("UPDATE publishes SET commit_sha = ?, finished_at = ?, outcome = 'ok' WHERE id = ?", [commit.sha, NOW(), id]);
     await audit(env, { action: 'publish', detail: `${commit.sha.slice(0, 7)}: ${d} files, ${n} photos`, actor: who.email });
     return { ok: true, commit: commit.sha, summary };
@@ -275,7 +296,15 @@ export async function undo(env, file, key, actor) {
   const { paths } = await tree(env, head.object.sha);
   const sha = paths.get(FILES[file]);
   const list = sha ? JSON.parse(await blobText(env, sha)) : [];
-  const rows = await db(env).all('SELECT key, doc FROM records WHERE file = ? ORDER BY sort_order, key', [file]);
+  const rows = await db(env).all('SELECT key, doc, version FROM records WHERE file = ? ORDER BY sort_order, key', [file]);
+  const mine = rows.find((r) => r.key === key);
+  // Written only if the record is still the one looked at here. A payment can land in between.
+  const write = async (list_) => {
+    try { await db(env).batch([...(mine ? [atVersion(file, key, mine.version)] : []), ...list_]); return null; } catch (err) {
+      if (!/once\.file|UNIQUE/.test(String(err && err.message))) throw err;
+      return { ok: false, code: 409, error: 'That was changed again just now, so nothing was undone. Look at it and try again.' };
+    }
+  };
   if (key === ORDER) return undoOrder(env, file, list, rows, actor);
   let published = null;
   if (file === 'reviews') {
@@ -305,26 +334,27 @@ export async function undo(env, file, key, actor) {
       const what = { litters: 'litter still has puppies', adults: 'parent is still named', breeds: 'breed still has litters' }[file];
       return { ok: false, code: 409, error: `This ${what}: ${needs.join(', ')}. Undo ${needs.length === 1 ? 'that' : 'those'} first.` };
     }
-    await db(env).run('DELETE FROM records WHERE file = ? AND key = ?', [file, key]);
-    await audit(env, { file, key, action: 'undo', detail: 'not on the site, so taken away', actor });
-    return { ok: true, removed: true };
+    if (!mine) return { ok: false, code: 409, error: 'That is already gone.' };
+    return await write([['DELETE FROM records WHERE file = ? AND key = ?', [file, key]],
+      ['INSERT INTO audit (file, key, action, detail, actor, created_at) VALUES (?, ?, ?, ?, ?, ?)', [file, key, 'undo', 'not on the site, so taken away', actor, NOW()]]]) || { ok: true, removed: true };
+  }
+  if (mine && JSON.stringify(JSON.parse(mine.doc)) === JSON.stringify(file === 'reviews' ? { ...JSON.parse(mine.doc), ...published } : published)) {
+    return { ok: false, code: 409, error: 'That is already on the site, so there is nothing to undo. Change it by hand if it is wrong.' };
   }
   const back = published.slug || key;
   const now = NOW();
   const said = ['INSERT INTO audit (file, key, action, detail, actor, created_at) VALUES (?, ?, ?, ?, ?, ?)',
     [file, back, 'undo', 'put back to the site version', actor, now]];
-  if (!rows.some((r) => r.key === key)) {
+  if (!mine) {
     // Taken off the list since the last publish, so it goes back where it was.
-    await db(env).batch([[`INSERT INTO records (file, key, doc, sort_order, version, updated_at, updated_by) VALUES (?, ?, ?, ?, 1, ?, ?)`,
-      [file, key, JSON.stringify(published), list.indexOf(published), now, actor]], said]);
-    return { ok: true, restored: true };
+    return await write([[`INSERT INTO records (file, key, doc, sort_order, version, updated_at, updated_by) VALUES (?, ?, ?, ?, 1, ?, ?)`,
+      [file, key, JSON.stringify(published), list.indexOf(published), now, actor]], said]) || { ok: true, restored: true };
   }
-  await db(env).batch([
+  return await write([
     ['UPDATE records SET key = ?, doc = ?, version = version + 1, updated_at = ?, updated_by = ? WHERE file = ? AND key = ?',
       [back, JSON.stringify(published), now, actor, file, key]],
     ['UPDATE uploads SET owner_key = ? WHERE owner_file = ? AND owner_key = ?', [back, file, key]],
-    said]);
-  return { ok: true, restored: true };
+    said]) || { ok: true, restored: true };
 }
 
 /** The site's order again. Records the site does not have yet keep their order, after it. */
@@ -333,9 +363,8 @@ async function undoOrder(env, file, list, rows, actor) {
   const place = new Map(list.map((r, i) => [ident(r), i]));
   const at = (r) => place.get(ident(JSON.parse(r.doc))) ?? list.length;
   const order = rows.map((r, i) => [at(r), i, r.key]).sort((x, y) => x[0] - y[0] || x[1] - y[1]);
-  for (let n = 0; n < order.length; n += 1) {
-    await db(env).run('UPDATE records SET sort_order = ? WHERE file = ? AND key = ?', [n, file, order[n][2]]);
-  }
+  await db(env).run('UPDATE records SET sort_order = (SELECT j.key FROM json_each(?1) j WHERE j.value = records.key) WHERE file = ?2 AND key IN (SELECT value FROM json_each(?1))',
+    [JSON.stringify(order.map((o) => o[2])), file]);
   await audit(env, { file, action: 'undo', detail: 'order put back to the site version', actor });
   return { ok: true, restored: true };
 }

@@ -1,8 +1,8 @@
 // What the screens show, and the lookups they share.
 
-import { api, day, todayHere } from './ui.js?v=4';
-import { setPhotoSource } from './photos.js?v=4';
-import { puppyWaits, sameBreed } from './rules.js?v=4';
+import { api, day, todayHere } from './ui.js?v=5';
+import { setPhotoSource } from './photos.js?v=5';
+import { puppyWaits, sameBreed } from './rules.js?v=5';
 
 export const g = { S: null, pend: null, auto: false };
 

@@ -94,3 +94,5 @@ button,input,select,textarea{font:inherit;color:inherit}a{color:var(--forest)}im
 .pmenu button{min-height:46px}.phs{grid-template-columns:repeat(3,minmax(0,1fr))}.phs .m{min-width:44px;min-height:44px}.toast{bottom:max(18px,env(safe-area-inset-bottom))}.pb p>a{display:inline-flex;align-items:center;min-height:44px}
 .dlg .row .btn{flex:1}.pick{flex-wrap:nowrap}
 }
+.bstat{display:none}
+@media (max-width:900px){.bstat:not([hidden]){display:block;width:100%;flex:none;min-height:44px;padding:8px 14px;border:0;border-bottom:1px solid var(--edge);background:#fff;color:var(--forest);font:inherit;font-size:14px;text-align:left}}

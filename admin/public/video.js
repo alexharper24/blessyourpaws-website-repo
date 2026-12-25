@@ -5,7 +5,7 @@
 // MP4 with its index at the front, so it starts playing at once. Nothing is bought and nothing
 // but the small copy leaves the phone. A clip takes about as long to get ready as it does to play.
 
-import { $, api, esc } from './ui.js?v=4';
+import { $, api, esc } from './ui.js?v=5';
 
 const W = 1080; const H = 720; const LONGEST = 60; const FPS = 30; const RATE = 2_000_000;
 
@@ -75,13 +75,14 @@ async function shrink(file, say, stop) {
     await new Promise((ok, no) => {
       v.onloadeddata = ok; v.onerror = () => no(new Error('This browser cannot open that video. Try another one.'));
       setTimeout(() => no(new Error('That video did not open. Try another one.')), 20000);
+      stop.addEventListener('abort', () => no(new Error('stopped')));
     });
     const length = Number.isFinite(v.duration) ? Math.min(v.duration, LONGEST) : LONGEST;
     if (length < 1) throw new Error('That video is too short.');
     const c = document.createElement('canvas'); c.width = W; c.height = H;
     const g = c.getContext('2d', { alpha: false });
     const s = Math.max(W / v.videoWidth, H / v.videoHeight); const w = v.videoWidth * s; const h = v.videoHeight * s;
-    const frames = []; let avcC = null; let failed = null; let poster = null;
+    const frames = []; let avcC = null; let failed = null; let poster = null; let shown = 0;
     enc = new VideoEncoder({
       output(chunk, meta) {
         if (meta?.decoderConfig?.description && !avcC) { const d = meta.decoderConfig.description; avcC = new Uint8Array(d instanceof ArrayBuffer ? d.slice(0) : d.buffer.slice(d.byteOffset, d.byteOffset + d.byteLength)); }
@@ -109,7 +110,7 @@ async function shrink(file, say, stop) {
           const f = new VideoFrame(c, { timestamp: Math.round(t * 1e6) });
           enc.encode(f, { keyFrame: t - key >= 2 }); f.close();
           if (t - key >= 2) key = t;
-          prev = t;
+          prev = t; shown = t;
           if (!poster && t >= Math.min(1, length / 2)) poster = new Promise((r) => c.toBlob(r, 'image/jpeg', 0.85));
           say(Math.min(1, t / length));
         }
@@ -123,7 +124,9 @@ async function shrink(file, say, stop) {
     await enc.flush();
     if (failed || !avcC || !frames.length) throw new Error('This browser could not get that video ready. Try a different one.');
     poster ||= new Promise((r) => c.toBlob(r, 'image/jpeg', 0.85));
-    return { video: mp4(frames, avcC, length), poster: await poster, seconds: length, long: v.duration > LONGEST + 1, tall: v.videoHeight > v.videoWidth };
+    // It ends where the pictures end, whatever length the file claims.
+    const seconds = shown + 1 / FPS;
+    return { video: mp4(frames, avcC, seconds), poster: await poster, seconds, cut: Number.isFinite(v.duration) && seconds < length - 1.5, long: v.duration > LONGEST + 1, tall: v.videoHeight > v.videoWidth };
   } finally {
     document.removeEventListener('visibilitychange', again);
     if (enc && enc.state !== 'closed') enc.close();
@@ -158,7 +161,7 @@ export function videoBox(host, { name = null, site, byHand = false }) {
       const r = await shrink(file, (x) => { const p = $('progress', host); if (p) { p.value = x; $('[data-pc]', host).textContent = Math.round(x * 100); } }, mine.signal);
       if (cur?.video) { URL.revokeObjectURL(cur.src); URL.revokeObjectURL(cur.pic); }
       cur = { ...r, src: URL.createObjectURL(r.video), pic: URL.createObjectURL(r.poster) };
-      note = [r.tall && 'This was filmed upright, so the top and bottom are cut off. Play it to check.', r.long && 'Only the first minute is used.'].filter(Boolean).join(' ');
+      note = [r.tall && 'This was filmed upright, so the top and bottom are cut off. Play it to check.', r.long && 'Only the first minute is used.', r.cut && 'That video stops partway, so only the first part is used.'].filter(Boolean).join(' ');
     } catch (err) { note = mine.signal.aborted ? '' : err.message; }
     job = null; draw();
   });

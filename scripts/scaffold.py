@@ -311,10 +311,11 @@ M_SHOWN = [l for l in SHOWN_LITTERS if of_guide_breed(l)]
 M_LITTER = (M_SHOWN or [l for l in CURRENT_LITTERS if of_guide_breed(l)]
             or [l for l in LITTERS if of_guide_breed(l)])[-1]
 
-# The guides were written about one litter, from Troy and Bip Finch. Each sentence about them
+# The guides were written about one litter, from Troy and Bip Finch, which is
+# their first, whose puppy went to a waitlist family. Each sentence about them
 # says "our litter" while that litter is the only one on the site, and names the litter by its
 # month once there is another or it has gone home, so it stays true either way.
-T_LITTER = [l for l in LITTERS if (l["dam"], l["sire"]) == ("troy", "bip-finch")][-1]
+T_LITTER = [l for l in LITTERS if (l["dam"], l["sire"]) == ("troy", "bip-finch")][0]
 ONLY_TROYS = [l["slug"] for l in (SHOWN_LITTERS or [M_LITTER])] == [T_LITTER["slug"]]
 def tied(only, several):
     return only if ONLY_TROYS else several
@@ -4040,8 +4041,7 @@ def build_pages():
   <p class="eyebrow center">Included in the fee</p>
   <h2 class="center">What comes home with your puppy</h2>
   <p class="lede center" style="max-width:56ch;margin:.5rem auto 2rem">The adoption fee
-    covers the puppy and everything below. Color, sex and coat do not change it, so every
-    puppy in the litter carries the same fee.</p>
+    covers the puppy and everything below. Each puppy's price is on its own page.</p>
   <div class="tri one"><div><h3>Every puppy goes home with</h3><ul class="checklist">
 {kit_items}
   </ul></div></div>
@@ -4387,8 +4387,7 @@ def build_pages():
         the pattern they are laid out in. Merle, phantom and parti are patterns. Red,
         black and blue are colors. Most coats are a mix of the two.</p>
       <p>Each section below explains one of them and, where {tied("our current litter has it", "a puppy with us now has it")},
-        shows you the puppies who wear it. Every puppy in the litter is the same price
-        whatever its color.</p>
+        shows you the puppies who wear it. Each puppy's price is on its own page.</p>
     </div>
   </div>
 </div></section>

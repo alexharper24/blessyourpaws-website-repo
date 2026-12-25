@@ -58,6 +58,7 @@ function intercept(fn) { const f = globalThis.fetch; globalThis.fetch = async (u
   await undo(t.env, 'puppies', 'joshua', HOPE);
   check('undone before it went, nothing is sent', (await autoPublishTick(t.env, at(200))).did === 'nothing' && t.site.commits === 0 && status(t, 'joshua') === 'available');
   await save(t, 'reserved');
+  await new Promise((r) => setTimeout(r, 5));   // a person cannot save and send in one millisecond
   await publish(t.env, { email: HOPE, person: { display_name: 'Hope' } });
   Object.assign(t.published, await t.files());
   check('after Send now the status line stops saying waiting', !(await publishStatus(t.env)).waiting);
@@ -149,5 +150,82 @@ function intercept(fn) { const f = globalThis.fetch; globalThis.fetch = async (u
   check('past the end', (await get(`/video/${name}.mp4`, { Range: 'bytes=5000-' })).status === 416);
   store.set('pending/puppies/x.jpg', new Uint8Array(3));
   check('nothing else in the bucket can be read', (await get('/video/../pending/puppies/x.jpg')).status === 404 && (await get('/video/%2e%2e/pending/puppies/x.jpg')).status === 404 && (await get('/video/pending/puppies/x.jpg')).status === 404);
+}
+{ // a payment landing in the middle, from the second try at breaking it
+  const paid = (t, slug = 'joshua') => {
+    t.sqlite.prepare("UPDATE records SET doc = json_set(doc, '$.status', 'reserved'), version = version + 1 WHERE file='puppies' AND key=?").run(slug);
+    t.sqlite.prepare("INSERT INTO audit (file, key, action, detail, actor, created_at) VALUES ('puppies', ?, 'status', 'reserved', 'stripe', ?)").run(slug, new Date().toISOString());
+  };
+  const t = await on();
+  await save(t, 'adopted', 'caleb');
+  let hit = false;
+  let off = intercept((u) => { if (!hit && u.includes('/git/ref/heads/')) { hit = true; paid(t); } return null; });
+  await publish(t.env, { email: HOPE, person: { display_name: 'Hope' } }); off();
+  const sent = JSON.parse(t.site.lastTree.tree.find((e) => e.path.endsWith('puppies.json')).content);
+  check('the branch is read before the data, so a payment in between goes along', hit && sent.find((p) => p.slug === 'joshua').status === 'reserved');
+  const b = await on();
+  await save(b, 'reserved');
+  const all = b.env.DB.prepare.bind(b.env.DB); hit = false;
+  b.env.DB.prepare = (q) => { if (!hit && /actor FROM audit WHERE file = 'puppies'/.test(q)) { hit = true; const st = all(q); const bind = st.bind.bind(st); st.bind = (...a) => { const x = bind(...a); const go = x.all.bind(x); x.all = async () => { const r = await go(); paid(b); return r; }; return x; }; return st; } return all(q); };
+  const r = await undo(b.env, 'puppies', 'joshua', HOPE);
+  check('Undo never writes over a payment that lands while it looks', hit && !r.ok && r.code === 409 && status(b, 'joshua') === 'reserved', r);
+}
+{ // saved while it runs, undo of what already went, and a lost answer
+  const t = await on();
+  await save(t, 'reserved');
+  let hit = false;
+  let off = intercept(async (u, i) => { if (!hit && u.endsWith('/git/trees') && i.method === 'POST') { hit = true; await new Promise((r) => setTimeout(r, 5)); await save(t, 'adopted', 'caleb'); } return null; });
+  await autoPublishTick(t.env, at(100)); off();
+  check('a save made while it runs still says waiting', hit && (await publishStatus(t.env)).waiting === true);
+  Object.assign(t.published, JSON.parse(JSON.stringify(await t.files())));
+  const u = await undo(t.env, 'puppies', 'joshua', HOPE);
+  check('undoing something already on the site says so', !u.ok && /already on the site/.test(u.error), u);
+  const b = await on();
+  await save(b, 'reserved');
+  let moved = null;
+  off = intercept((x, i) => {
+    if (x.includes('/git/refs/heads/') && i.method === 'PATCH') { moved = JSON.parse(i.body).sha; return new Response('gone', { status: 502 }); }
+    if (moved && x.includes('/git/ref/heads/')) return Response.json({ object: { sha: moved } });
+    return null;
+  });
+  const r = await autoPublishTick(b.env, at(100)); off();
+  check('a commit GitHub took is not called a failure when the answer is lost', r.did === 'published' && !(await publishStatus(b.env)).failed, r);
+}
+{ // refused for good, never pausing, off and on again
+  const t = await on();
+  await save(t, 'reserved');
+  const off = intercept((u, i) => (u.includes('/git/refs/heads/') && i.method === 'PATCH' ? new Response('rule', { status: 422 }) : null));
+  const did = [];
+  for (let n = 0; n < 6; n += 1) did.push((await autoPublishTick(t.env, at(100 + 60 * n))).did);
+  off();
+  check('a refusal that never ends becomes a failure and slows down', did[2] === 'failed' && did[3] === 'wait' && t.sqlite.prepare("SELECT count(*) n FROM publishes").get().n === 3, did);
+  const b = await on();
+  await save(b, 'reserved');
+  b.sqlite.prepare("UPDATE audit SET created_at = ? WHERE id = (SELECT max(id) FROM audit)").run(new Date(at(-700)).toISOString());
+  await save(b, 'adopted', 'caleb');
+  check('saves with no pause still go after ten minutes', (await autoPublishTick(b.env, at(5))).did === 'published');
+  const c = await on();
+  c.env.AUTO_PUBLISH = 'off'; await autoPublishTick(c.env);
+  await save(c, 'reserved');
+  c.env.AUTO_PUBLISH = 'on';
+  check('switching it back on starts from there', (await autoPublishTick(c.env, at(300))).did === 'started' && (await autoPublishTick(c.env, at(400))).did === 'nothing');
+}
+{ // the live check does not give up, or guess
+  const t = await on();
+  await save(t, 'reserved');
+  await autoPublishTick(t.env, at(100));
+  const sha = 'a'.repeat(40);
+  t.sqlite.prepare('UPDATE publishes SET commit_sha = ?').run(sha);
+  let answer = () => new Response('down', { status: 503 });
+  const off = intercept((u) => (u.startsWith('https://site.test/build.json') ? answer() : null));
+  await liveCheckTick(t.env, at(WAIT_SECONDS + 200));
+  check('a site nobody could read is not called up to date', (await publishStatus(t.env)).site === 'unknown');
+  t.sqlite.prepare("UPDATE live_checks SET state = 'missing'").run();
+  answer = () => Response.json({ commit: sha });
+  await liveCheckTick(t.env, at(WAIT_SECONDS + 260));
+  check('it waits before looking again', (await publishStatus(t.env)).site === 'missing');
+  await liveCheckTick(t.env, at(WAIT_SECONDS + 1000));
+  check('and "tell Alex" clears once the site has it', (await publishStatus(t.env)).site === 'live');
+  off();
 }
 done();

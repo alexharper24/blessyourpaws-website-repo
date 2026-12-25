@@ -40,6 +40,11 @@ export async function already(env, once) {
   return row ? { ...await getRecord(env, row.file, row.key), again: true } : null;
 }
 
+/** Fails the whole transaction when the record is not at this version: once.file cannot be empty. */
+export const atVersion = (file, key, version) => [
+  "INSERT INTO once (id, file, key, created_at) SELECT 'stale', NULL, '', '' WHERE NOT EXISTS (SELECT 1 FROM records WHERE file = ? AND key = ? AND version = ?)",
+  [file, key, version]];
+
 /**
  * Save several changes together, or none of them.
  *   { save: file, key, doc, version, action, detail, newKey?, last? }   change a record
@@ -54,11 +59,7 @@ export async function commit(env, ops, actor, { once = null, main = 0 } = {}) {
   const note = (file, key, o) => list.push([
     'INSERT INTO audit (file, key, action, detail, actor, created_at) VALUES (?, ?, ?, ?, ?, ?)',
     [file, key, o.action, String(o.detail || '').slice(0, 500), actor, now]]);
-  // once.file is NOT NULL, so this fails, and takes the whole transaction with it, when the
-  // record is no longer at the version the change was made from.
-  const guard = (file, o) => list.push([
-    "INSERT INTO once (id, file, key, created_at) SELECT 'stale', NULL, '', '' WHERE NOT EXISTS (SELECT 1 FROM records WHERE file = ? AND key = ? AND version = ?)",
-    [file, o.key, o.version]]);
+  const guard = (file, o) => list.push(atVersion(file, o.key, o.version));
   const target = ops[main];
   const at = { file: target.save || target.add, key: target.newKey || target.key };
   if (once) list.push(['INSERT INTO once (id, file, key, created_at) VALUES (?, ?, ?, ?)', [once, at.file, at.key, now]]);
