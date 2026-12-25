@@ -1,0 +1,84 @@
+[
+  {
+    "slug": "munchkin-bernedoodle",
+    "name": "Munchkin Bernedoodle",
+    "plural": "Munchkin Bernedoodles",
+    "status": "active",
+    "mix": [
+      "Mini Multi Gen Bernedoodle",
+      "Cavalier King Charles Spaniel"
+    ],
+    "price": 2060,
+    "cash_price": 2000,
+    "deposit": 500,
+    "kit": [
+      "Vaccination and health record",
+      "Examination by our vet",
+      "Microchipped",
+      "Signed health guarantee",
+      "Small bag of the food they know",
+      "Collar and leash",
+      "A blanket",
+      "Toys"
+    ],
+    "intro": "A small, sweet Bernedoodle and Cavalier cross.",
+    "photo": "eden-01",
+    "contact": "hope",
+    "page": "puppies",
+    "guides": {
+      "about": "what-is-a-munchkin-bernedoodle",
+      "size": "munchkin-bernedoodle-size",
+      "compare": "munchkin-vs-mini-bernedoodle",
+      "colors": "bernedoodle-colors",
+      "shedding": "bernedoodle-shedding",
+      "temperament": "bernedoodle-lifespan-temperament",
+      "price": "munchkin-bernedoodle-price"
+    }
+  },
+  {
+    "slug": "havapoo",
+    "name": "Havapoo",
+    "plural": "Havapoos",
+    "status": "hidden",
+    "mix": [
+      "Havanese",
+      "Miniature Poodle"
+    ],
+    "price": null,
+    "cash_price": null,
+    "deposit": null,
+    "kit": [],
+    "intro": "",
+    "photo": null,
+    "contact": null,
+    "page": null,
+    "guides": {}
+  },
+  {
+    "slug": "doberman-pinscher",
+    "name": "Doberman Pinscher",
+    "plural": "Doberman Pinschers",
+    "status": "hidden",
+    "mix": [],
+    "price": 2200,
+    "cash_price": null,
+    "deposit": 500,
+    "kit": [
+      "AKC registration",
+      "One year genetic health guarantee",
+      "Vaccination and health record",
+      "Vet exam and report",
+      "Microchipped",
+      "Tail docked",
+      "Dew claws removed",
+      "Small bag of food",
+      "A toy",
+      "A blanket"
+    ],
+    "intro": "Loyal Dobermans from our health-tested dam Mira.",
+    "photo": "griffin-01",
+    "contact": "joy",
+    "page": "dobermans",
+    "guides": {}
+  }
+]

@@ -124,10 +124,35 @@ PUPPIES = _data("puppies")
 ADULTS = {a["slug"]: a for a in _data("adults")}
 REVIEWS = [r for r in _data("reviews") if not r.get("hidden")]
 LITTER = {l["slug"]: l for l in LITTERS}
+
+# Breeds (2026-12-25). A litter names its breed by slug, and everything a puppy's card, page,
+# checkout line or structured data says about breed comes from there. Status is active, coming
+# (a waitlist choice and nothing more) or hidden (nothing of it is published, puppies included).
+BREEDS = _data("breeds")
+BREED = {b["slug"]: b for b in BREEDS}
+# The breed the hand-written guide pages are about. They list its puppies and no others.
+GUIDE_BREED = "munchkin-bernedoodle"
+
+def breed_of(litter):
+    """The breed record of a litter. The breed's name is accepted as well as its slug, because
+    litters carried the name until 2026-12-25."""
+    for b in BREEDS:
+        if litter["breed"] in (b["slug"], b["name"]):
+            return b
+    raise SystemExit(f"Litter {litter['slug']}: no breed {litter['breed']!r} in data/breeds.json")
+
+def pup_breed(slug):
+    return breed_of(LITTER[PUP[slug]["litter"]])
+
+def of_guide_breed(litter):
+    return breed_of(litter)["slug"] == GUIDE_BREED
+
+ACTIVE_BREEDS = [b for b in BREEDS if b["status"] == "active"]
 # A past litter's pages retire (301 to /puppies, out of the sitemap). Its photographs
 # stay in the gallery. Nothing in the data is ever removed.
-CURRENT_LITTERS = [l for l in LITTERS if l["status"] == "current"]
-PAST_PUPPIES = [p for p in PUPPIES if LITTER[p["litter"]]["status"] != "current"]
+CURRENT_LITTERS = [l for l in LITTERS if l["status"] == "current" and breed_of(l)["status"] == "active"]
+_current = {l["slug"] for l in CURRENT_LITTERS}
+PAST_PUPPIES = [p for p in PUPPIES if p["litter"] not in _current]
 PUP = {p["slug"]: p for p in PUPPIES}
 RETIRED = {p["slug"] for p in PAST_PUPPIES}
 
@@ -155,8 +180,11 @@ def _fmt_date(iso):
 
 # Every puppy of every current litter, in data order, as the tuples the templates use.
 # A puppy is published once it has a photograph: one added in the editor waits until then.
-MUNCHKINS = [(p["slug"], p["name"], p["sex"], p["color"], p["note"])
-             for p in PUPPIES if LITTER[p["litter"]]["status"] == "current" and p["photos"]]
+# PUBLISHED is every breed, for the pages that serve the whole site (home, application, gallery,
+# signing, checkout). MUNCHKINS is the guide breed alone, for /puppies and the guides.
+PUBLISHED = [(p["slug"], p["name"], p["sex"], p["color"], p["note"])
+             for p in PUPPIES if p["litter"] in _current and p["photos"]]
+MUNCHKINS = [m for m in PUBLISHED if of_guide_breed(LITTER[PUP[m[0]]["litter"]])]
 # Puppies that are spoken for. ADOPTED means adopted by a family, whether or not the puppy
 # has gone home yet, so no copy may say either way (Shiloh went home 2026-09-28, Tirzah goes
 # with her littermates). They stay on the site so the litter reads as a whole rather than
@@ -174,12 +202,20 @@ SPOKEN_FOR = ADOPTED | RESERVED
 # order. Spoken-for puppies only fill the row once fewer than four are available.
 HOME_ORDER = ["eden", "havilah", "jericho", "jordan"]
 
-def home_munchkins(n):
-    by_slug = {m[0]: m for m in MUNCHKINS}
-    order = HOME_ORDER + [m[0] for m in MUNCHKINS if m[0] not in HOME_ORDER]
+def by_turns(pups):
+    """One of each breed in turn, so a long litter of one breed cannot crowd out another."""
+    lines = {}
+    for m in pups:
+        lines.setdefault(pup_breed(m[0])["slug"], []).append(m)
+    lines = list(lines.values())
+    return [l[i] for i in range(max(map(len, lines), default=0)) for l in lines if i < len(l)]
+
+def home_puppies(n):
+    by_slug = {m[0]: m for m in PUBLISHED}
+    order = HOME_ORDER + [m[0] for m in PUBLISHED if m[0] not in HOME_ORDER]
     avail = [by_slug[s] for s in order if s in by_slug and s not in SPOKEN_FOR]
     rest = [by_slug[s] for s in order if s in by_slug and s in SPOKEN_FOR]
-    return (avail + rest)[:n]
+    return (by_turns(avail) + by_turns(rest))[:n]
 
 def n_word(n):
     return {1:"One",2:"Two",3:"Three",4:"Four",5:"Five",6:"Six",7:"Seven",8:"Eight",
@@ -190,6 +226,8 @@ M_AVAILABLE = len([m for m in MUNCHKINS if m[0] not in SPOKEN_FOR])
 # "Available now" is the first thing read on three pages and the one label that would be
 # actively false the day the litter sells out. Conditional, so it cannot outlive the fact.
 AVAIL_EYEBROW = "Available now" if M_AVAILABLE else "This litter"
+# The same label for the home page, which shows every breed.
+SITE_EYEBROW = "Available now" if any(m[0] not in SPOKEN_FOR for m in PUBLISHED) else "This litter"
 DOBERMANS = [
     ("elowen",  "Elowen",  "Girl", "Black and rust", "Ready for any adventure, and working on crate and leash training."),
     ("malcolm", "Malcolm", "Boy",  "Black and rust", "Eager to please, and doing well learning to sit and stay."),
@@ -197,17 +235,35 @@ DOBERMANS = [
 ]
 # ---------------------------------------------------------------------------
 # Doberman line: OFF since 2026-08-23 (Alex, conflict of interest). Nothing is
-# deleted. Flip this to True and re-run to restore the whole line: the breed page,
+# deleted. Set the breed's status to active in data/breeds.json (an owner-editor file, so in the
+# database first) to restore the whole line: the breed page,
 # the three puppy pages, the nav and footer links, the litter section on
 # puppies.html, Mira and the sire on parents.html, the gallery filter, and the prose
 # that names the breed. Photos and data stay in the repo either way.
-SHOW_DOBERMANS = False
+SHOW_DOBERMANS = BREED["doberman-pinscher"]["status"] == "active"
 D_LIST = list(DOBERMANS) if SHOW_DOBERMANS else []
 def dob(html):
     """Emit this markup only while the Doberman line is on."""
     return html if SHOW_DOBERMANS else ""
 
-D_PRICE = 2200
+D_PRICE = BREED["doberman-pinscher"]["price"]
+
+# Active breeds that are neither the guide breed nor the hand-written Doberman line. Each gets
+# its listing page, its waitlist choice and its links from data/breeds.json.
+OTHER_BREEDS = [b for b in ACTIVE_BREEDS if b["slug"] not in (GUIDE_BREED, "doberman-pinscher")]
+
+def listing(b):
+    """The page a breed's puppies are listed on, without .html."""
+    if b["slug"] == GUIDE_BREED and SHOW_DOBERMANS:
+        return "munchkin-bernedoodles"
+    return b["page"] or f"{b['slug']}-puppies"
+
+def a_an(words):
+    return ("an " if words[:1].lower() in "aeio" else "a ") + words
+
+def _and(words):
+    words = list(words)
+    return words[0] if len(words) == 1 else ", ".join(words[:-1]) + " and " + words[-1]
 
 # ---- delivery partner. Hope and Joy already work with them (Alex, 2026-09-16).
 # Verified from furryfreightdelivery.com. NOT furryfreight.com, which is an unrelated
@@ -240,12 +296,28 @@ FF_LOGO  = "img/brand/furry-freight-logo.png"
 # this URL. Used in the homepage LocalBusiness sameAs.
 GBP_CID = "4658031195710535829"
 GBP_URL = f"https://www.google.com/maps?cid={GBP_CID}"   # the partner's own file, 420x331
-# The newest current litter supplies the single-litter facts the hand-written pages quote.
+# M_LITTER, the newest current litter of the guide breed, supplies the facts the guides quote
+# while it is the only litter. Where more than one litter is shown they use tied(), below.
 # A current litter is SHOWN once it has a published puppy, so a litter started in the editor
 # before any puppy has a photo does not put "0 puppies" or an empty grid on the site.
 SHOWN_LITTERS = [l for l in CURRENT_LITTERS
-                 if any(PUP[m[0]]["litter"] == l["slug"] for m in MUNCHKINS)]
-M_LITTER = (SHOWN_LITTERS or CURRENT_LITTERS or LITTERS)[-1]
+                 if any(PUP[m[0]]["litter"] == l["slug"] for m in PUBLISHED)]
+M_SHOWN = [l for l in SHOWN_LITTERS if of_guide_breed(l)]
+M_LITTER = (M_SHOWN or [l for l in CURRENT_LITTERS if of_guide_breed(l)]
+            or [l for l in LITTERS if of_guide_breed(l)])[-1]
+
+# The guides were written about one litter, from Troy and Bip Finch. Each sentence about them
+# says "our litter" while that litter is the only one on the site, and names the litter by its
+# month once there is another or it has gone home, so it stays true either way.
+T_LITTER = [l for l in LITTERS if (l["dam"], l["sire"]) == ("troy", "bip-finch")][-1]
+ONLY_TROYS = [l["slug"] for l in (SHOWN_LITTERS or [M_LITTER])] == [T_LITTER["slug"]]
+def tied(only, several):
+    return only if ONLY_TROYS else several
+T_WHEN = f"{_fmt_date(T_LITTER['born']).split()[0]} {T_LITTER['born'][:4]}"   # "July 2026"
+T_OUR = tied("our litter", f"our {T_WHEN} litter")
+
+def litter_names(lt):
+    return f"{ADULTS[lt['dam']]['name']} and {ADULTS[lt['sire']]['name']}"
 
 # Prices belong to the litter and the owner sets them in the editor (2026-10-17). price is
 # the card/list price, cash_price applies only when the whole amount is paid in cash, and
@@ -295,19 +367,35 @@ M_PRICE_TAXED = _M["taxed"]
 # and the agreement included. So every page that states a price reads the puppies still for
 # sale: one figure when they agree, "$1,552 to $2,060" when they differ, and the litter's
 # price once none is left. Use these strings in copy, never M_PRICE or M_PRICE_CASH.
+#
+# Two sets of the same strings: these are the guide breed's, for /puppies and the guides, and
+# SITE holds every breed's, for the pages a family of any puppy reads (home, How It Works, the
+# application, the agreement). The deposit is quoted the same way, because two litters can
+# carry different ones and a family must never agree to one and be charged another.
 SALE_MONEY = [puppy_money(m[0]) for m in MUNCHKINS if m[0] not in SPOKEN_FOR] or [_M]
 def _span(values, cents=False):
     lo, hi = min(values), max(values)
     show = (lambda v: f"${v:,.2f}") if cents else (lambda v: f"${v:,}")
     return show(lo) if lo == hi else f"{show(lo)} to {show(hi)}"
-PRICE_TXT = _span([m["price"] for m in SALE_MONEY])
-CASH_TXT = _span([m["cash"] for m in SALE_MONEY])
-PRICE_TAXED_TXT = _span([m["taxed"] for m in SALE_MONEY], cents=True)
-CASH_TAXED_TXT = _span([m["cash_taxed"] for m in SALE_MONEY], cents=True)
-CASH_OFF_TXT = _span([m["price"] - m["cash"] for m in SALE_MONEY])
-# Said only when the prices differ, so a range never leaves a family guessing which is theirs.
-PRICE_WHICH = ("" if len({(m["price"], m["cash"]) for m in SALE_MONEY}) == 1
-               else " Each puppy&rsquo;s price is on that puppy&rsquo;s own page.")
+import types
+def quoted(sale):
+    return types.SimpleNamespace(
+        price=_span([m["price"] for m in sale]),
+        cash=_span([m["cash"] for m in sale]),
+        taxed=_span([m["taxed"] for m in sale], cents=True),
+        cash_taxed=_span([m["cash_taxed"] for m in sale], cents=True),
+        cash_off=_span([m["price"] - m["cash"] for m in sale]),
+        deposit=_span([m["deposit"] for m in sale]),
+        # Said only when they differ, so a range never leaves a family guessing which is theirs.
+        which=(" Each puppy&rsquo;s price and deposit are on that puppy&rsquo;s own page."
+               if len({m["deposit"] for m in sale}) > 1
+               else " Each puppy&rsquo;s price is on that puppy&rsquo;s own page."
+               if len({(m["price"], m["cash"]) for m in sale}) > 1 else ""))
+_q = quoted(SALE_MONEY)
+PRICE_TXT, CASH_TXT, PRICE_TAXED_TXT, CASH_TAXED_TXT = _q.price, _q.cash, _q.taxed, _q.cash_taxed
+DEPOSIT_TXT, PRICE_WHICH = _q.deposit, _q.which
+SITE = quoted([puppy_money(m[0]) for m in PUBLISHED if m[0] not in SPOKEN_FOR]
+              or [litter_money(l) for l in SHOWN_LITTERS[-1:]] or [_M])
 M_BORN, M_HOME = _fmt_date(M_LITTER["born"]), _fmt_date(M_LITTER["home"])
 
 # Once a litter's go-home date has passed, a date in the past reads stale, so the
@@ -333,13 +421,14 @@ CHIP_PHOTO  = '<span class="chip chip-draft">Photo coming</span>'
 M_SIZE = M_LITTER["size"]
 
 def litter_puppies(litter):
-    return [m for m in MUNCHKINS if PUP[m[0]]["litter"] == litter["slug"]]
+    return [m for m in PUBLISHED if PUP[m[0]]["litter"] == litter["slug"]]
 
 def litter_intro(litter):
     """'Eight puppies from Troy, our ...' for one litter, with the dam's name linked."""
     dam = ADULTS[litter["dam"]]["name"]
     phrase = litter["parents_phrase"].replace(dam, f'<a href="parents.html">{dam}</a>', 1)
-    return f"{n_word(len(litter_puppies(litter)))} puppies from {phrase}"
+    n = len(litter_puppies(litter))
+    return f"{n_word(n)} {'puppy' if n == 1 else 'puppies'} from {phrase}"
 FALLBACK_INQUIRY = _fallback(FORM_INQUIRY,
     "The form is almost ready. For now, call or text Hope at "
     f'<a href="{PHONE_HREF}">{PHONE_DISPLAY}</a> and we will get right back to you.')
@@ -364,22 +453,35 @@ def size_note(lt):
     dw, sw = _weight(lt["dam"]), _weight(lt["sire"])
     basis = (f"the parents, {dam['name']} at {dw} and {sire['name']} at {sw}"
              if dam and sire and dw and sw else "the parents' weights")
+    guide = breed_of(lt)["guides"].get("size")
     return (f"Expected adult size is our best estimate from {basis}. It is not a promise "
-            "about an individual puppy. <a href=\"munchkin-bernedoodle-size.html\">How we "
-            "arrived at it</a>.")
+            "about an individual puppy."
+            + (f" <a href=\"{guide}.html\">How we arrived at it</a>." if guide else ""))
 
 SIZE_NOTE = size_note(M_LITTER)
+# The expected size, for a sentence in a guide: "... full grown." or a full stop follows it.
+_m_litters = M_SHOWN or [M_LITTER]
+SIZES_BY_LITTER = _and([f"{l['size']} from {litter_names(l)}'s litter" for l in _m_litters if l["size"]]
+                       or ["a small dog from every litter"])
+SIZE_LINE = tied(f"Our current litter is expected at {M_SIZE}", f"We expect {SIZES_BY_LITTER}")
+SIZE_FULL = tied(f"Our current litter is expected at {M_SIZE} full grown",
+                 f"Full grown, we expect {SIZES_BY_LITTER}")
+def size_fact(lt):
+    """The size row on a puppy's page, or nothing until the litter has a size."""
+    return ('        <li><span class="k">Expected adult size</span>'
+            f'<span class="v">{lt["size"]}</span></li>') if lt["size"] else ""
 
 # The price lines the puppies page lists, shared so the breed guide quotes them word for
 # word rather than restating the prices in its own phrasing (2026-11-23 search review).
 PRICE_FACTS = f"""<li><span class="k">Adoption fee</span><span class="v">{PRICE_TXT}</span></li>
-        <li><span class="k">Deposit to reserve</span><span class="v">${DEPOSIT}</span></li>
+        <li><span class="k">Deposit to reserve</span><span class="v">{DEPOSIT_TXT}</span></li>
         <li><span class="k">Cash adoption fee</span><span class="v">{CASH_TXT}</span></li>
         <li><span class="k">Sales tax</span><span class="v">{IN_TAX_PCT}, added to the total</span></li>"""
 
 # Puppies still for sale, in data order. Derived, so the guide and the puppies page lose a
 # card the moment a puppy is reserved in the editor.
 M_OPEN = [m for m in MUNCHKINS if m[0] not in SPOKEN_FOR]
+SITE_BREEDS = [b for b in ACTIVE_BREEDS if any(pup_breed(m[0]) is b for m in PUBLISHED)]
 M_TAKEN = [m for m in MUNCHKINS if m[0] in SPOKEN_FOR]
 
 def litter_photo(lt):
@@ -387,24 +489,20 @@ def litter_photo(lt):
     added (2026-12-25), so until then its first published puppy stands in, and before it has
     one of those, the newest other litter that has a photo. `own` is False for a stand-in,
     which takes the usual 3:2 crop rather than the wide shape a whole-litter photo keeps."""
+    breed = breed_of(lt)["name"]
     if lt.get("photo"):
-        return lt["photo"], lt.get("photo_alt") or "Our Munchkin Bernedoodle litter asleep side by side", True
+        return lt["photo"], lt.get("photo_alt") or f"Our {breed} litter asleep side by side", True
     for slug, name, _sex, color, _note in litter_puppies(lt):
-        return page_lead(slug), f"{name}, a {color.lower()} Munchkin Bernedoodle puppy", False
+        return page_lead(slug), f"{name}, {a_an(color.lower())} {breed} puppy", False
     for other in reversed(LITTERS):
-        if other.get("photo"):
+        if other.get("photo") and breed_of(other)["slug"] == breed_of(lt)["slug"]:
             return litter_photo(other)
     return None, "", False
 
 LITTER_STEM, LITTER_ALT, _own = litter_photo(M_LITTER)
 LITTER_WIDE = " keep-wide" if _own else ""
 
-M_KIT = ["Vaccination and health record", "Examination by our vet", "Microchipped",
-         "Signed health guarantee", "Small bag of the food they know", "Collar and leash",
-         "A blanket", "Toys"]
-D_KIT = ["AKC registration", "One year genetic health guarantee",
-         "Vaccination and health record", "Vet exam and report", "Microchipped",
-         "Tail docked", "Dew claws removed", "Small bag of food", "A toy", "A blanket"]
+M_KIT, D_KIT = BREED[GUIDE_BREED]["kit"], BREED["doberman-pinscher"]["kit"]
 
 # ---- the health guarantee, stated ONCE (2026-10-15).
 # health-guarantee.html, the signing page (sign.html) and the PDF a family downloads all
@@ -2589,7 +2687,8 @@ def footer():
     <div class="foot-grid">
       <div class="footer-col"><h3>Our puppies</h3><ul>
         <li><a href="puppies.html">All available puppies</a></li>
-        <li><a href="{'munchkin-bernedoodles.html' if SHOW_DOBERMANS else 'puppies.html'}">Munchkin Bernedoodles</a></li>
+        <li><a href="{'munchkin-bernedoodles.html' if SHOW_DOBERMANS else 'puppies.html'}">Munchkin Bernedoodles</a></li>{"".join(f"""
+        <li><a href="{listing(b)}.html">{b['plural']}</a></li>""" for b in OTHER_BREEDS)}
 {dob('        <li><a href="dobermans.html">Doberman Pinschers</a></li>')}
         <li><a href="what-is-a-munchkin-bernedoodle.html">What is a Munchkin Bernedoodle?</a></li>
         <li><a href="gallery.html">Photo gallery</a></li>
@@ -2928,10 +3027,10 @@ def dog_row(stem, name, breed, reg, story, health, links, qr=None, qr_num=None,
     reg_html = ('<p class="reg-name">%s</p>' % reg if reg
                 else '<p class="reg-name" aria-hidden="true">&nbsp;</p>')
     return ('<article class="dogrow">'
-      + img_tag(stem, folder="dogs", cls="dog-photo",
+      + (img_tag(stem, folder="dogs", cls="dog-photo",
                 lazy=not first, priority=first,
                 alt="%s, our %s" % (name, breed),
-                sizes="(max-width:900px) 94vw, 56vw")
+                sizes="(max-width:900px) 94vw, 56vw") if stem else "")
       + '<div>'
         '<p class="dog-kicker">' + breed + '</p>'
         '<h2 class="h3">' + name + '</h2>' + reg_html
@@ -2945,7 +3044,9 @@ def parent_card(stem, name, role, breed, facts, note=""):
     run-on sentence that read badly under the photos."""
     rows = "".join('<li><span class="k">%s</span><span class="v">%s</span></li>' % (k, v)
                    for k, v in facts)
-    if stem.endswith(".svg"):
+    if not stem:
+        img = ""   # a parent added before there is a photo
+    elif stem.endswith(".svg"):
         img = '<img src="img/placeholder/%s" alt="Photo of %s coming soon">' % (stem, name)
     else:
         # Measured 2026-09-24: two cards in .parent-grid render ~631px at 1440 and ~414px at
@@ -2969,6 +3070,8 @@ def ent(t):
 
 def adult_card(slug):
     a = ADULTS[slug]
+    if a.get("status") == "hidden":
+        return ""
     return parent_card(a["photo"], a["name"], a["role"], a["card_breed"],
                        [(k, ent(v)) for k, v in a["facts"]])
 
@@ -2976,10 +3079,30 @@ def litter_parents(litter):
     """The two parent cards for one litter, dam first."""
     return adult_card(litter["dam"]) + adult_card(litter["sire"])
 
-def adult_rows():
-    """The full parent rows on parents.html, every adult in data order."""
+def parents_of(litters):
+    """The parent cards for several litters, newest first, each dog once."""
+    seen = []
+    for lt in reversed(litters):
+        seen += [a for a in (lt["dam"], lt["sire"]) if a not in seen]
+    return "".join(adult_card(a) for a in seen)
+
+def listed_adults():
+    """Who parents.html shows, in data order. Active dogs, except one whose litters are all of
+    a hidden breed. A retired dog stays while a litter of theirs is on the site."""
     out = []
-    for k, a in enumerate(ADULTS.values()):
+    for a in ADULTS.values():
+        theirs = [l for l in LITTERS if a["slug"] in (l["dam"], l["sire"])]
+        status = a.get("status", "active")
+        if status == "active" and (not theirs or any(breed_of(l)["status"] != "hidden" for l in theirs)):
+            out.append(a)
+        elif status == "retired" and any(l in SHOWN_LITTERS for l in theirs):
+            out.append(a)
+    return out
+
+def adult_rows():
+    """The full parent rows on parents.html."""
+    out = []
+    for k, a in enumerate(listed_adults()):
         out.append(dog_row(a["photo"], a["name"], a["breed"],
                            ent(a["registered_name"]) if a["registered_name"] else None,
                            ent(a["story"]),
@@ -3020,7 +3143,7 @@ def warm_for(path):
     real request are two different URLs: the visit pays twice and feels no faster.
     """
     if path == "index.html":
-        cards = [[srcset_for(page_lead(sl)), CARD_SIZES] for sl, *_ in list(MUNCHKINS) + D_LIST]
+        cards = [[srcset_for(page_lead(sl)), CARD_SIZES] for sl, *_ in list(PUBLISHED) + D_LIST]
         return {"doc": [pretty_path("puppies.html") or "/"],
                 # The puppies page's largest-contentful element, desktop only. Keep
                 # this stem in step with the hero in PUPPIES_INTRO: it was jericho-01
@@ -3039,7 +3162,7 @@ def warm_for(path):
 
 def card(slug, name, sex, colour, price, breed, first=False):
     if slug in PUP:
-        price = puppy_money(slug)["price"]
+        price, breed = puppy_money(slug)["price"], pup_breed(slug)["name"]
     # an adopted puppy shows no price: she is not for sale, and a price beside "Adopted!"
     # invites the question of whether she still is
     adopted = slug in ADOPTED
@@ -3049,7 +3172,7 @@ def card(slug, name, sex, colour, price, breed, first=False):
              else '<span class="status status-reserved">Reserved</span>' if reserved
              else '<span class="status">Available</span>')
     return f"""<a class="packet-link{' is-adopted' if adopted else ' is-reserved' if reserved else ''}" href="puppy-{slug}.html" data-warm-sizes="{PUPPY_HERO_SIZES}"><article class="packet">
-  {img_tag(page_lead(slug), alt=f'{name}, a {colour.lower()} {breed} puppy', sizes=CARD_SIZES,
+  {img_tag(page_lead(slug), alt=f'{name}, {a_an(colour.lower())} {breed} puppy', sizes=CARD_SIZES,
            lazy=not first, priority=first)}
   <div class="packet-body">
     <p class="packet-name">{name}</p>
@@ -3077,10 +3200,9 @@ def share_row(name, path, img):
 
 # One phrase for every title, description, OG tag and JSON-LD block, so the breed
 # list is stated once instead of in nine places that can drift apart.
-BREEDS_PHRASE = ("Munchkin Bernedoodle and Doberman Pinscher" if SHOW_DOBERMANS
-                 else "Munchkin Bernedoodle")
-BREEDS_SHORT  = ("Munchkin Bernedoodle and Doberman" if SHOW_DOBERMANS
-                 else "Munchkin Bernedoodle")
+BREEDS_PHRASE = _and(b["name"] for b in ACTIVE_BREEDS)
+BREEDS_SHORT  = _and({"doberman-pinscher": "Doberman"}.get(b["slug"], b["name"]) for b in ACTIVE_BREEDS)
+PLURALS_TXT   = _and(b["plural"] for b in ACTIVE_BREEDS)
 
 dob_reg_clause = dob('<li><strong>Registration.</strong> Doberman puppies are sold '
                      'with AKC registration. Breeding rights are available for an '
@@ -3106,9 +3228,10 @@ def build_pages():
     # They keep their cards and pages per the repo rule that adopted puppies stay on the site.
     n_open = len(M_OPEN)
     avail_sentence = (f"{n_word(n_open)} {'is' if n_open == 1 else 'are'} still looking for a family."
-                      if n_open else "Every puppy in this litter has found a family.")
+                      if n_open else "Every puppy in this litter has found a family." if len(M_SHOWN) <= 1
+                      else "Every one of them has found a family.")
     taken_block = ""
-    if len(SHOWN_LITTERS) <= 1:
+    if len(M_SHOWN) <= 1:
         open_cards = "\n".join(card(s, n, x, c, M_PRICE, "Munchkin Bernedoodle", first=(k == 0))
                                for k, (s, n, x, c, _) in enumerate(M_OPEN))
         taken_cards = "\n".join(card(s, n, x, c, M_PRICE, "Munchkin Bernedoodle")
@@ -3142,7 +3265,7 @@ def build_pages():
 </div></section>''' if M_TAKEN else "")
     else:
         blocks, k0 = [], 0
-        for lt in reversed(SHOWN_LITTERS):
+        for lt in reversed(M_SHOWN):
             pups = litter_puppies(lt)
             cards_html = "\n".join(card(s, n, x, c, M_PRICE, "Munchkin Bernedoodle",
                                          first=(k0 == 0 and k == 0))
@@ -3153,18 +3276,13 @@ def build_pages():
     <div>
       <h2 style="margin:0">{dam} and {sire}</h2>
       <p class="fine" style="margin:.35rem 0 0">Born {_fmt_date(lt["born"])}. {'Ready to go home now.' if home_ready(lt["home"]) else 'Can go home as soon as ' + _fmt_date(lt["home"]) + '.'}
-        Expected adult size {lt["size"]}.</p>
+        {f'Expected adult size {lt["size"]}. ' if lt["size"] else ''}{size_note(lt)}</p>
     </div>
   </div>
   <div class="pgrid cols-4" style="margin-top:1.5rem">{cards_html}</div>''')
         litter_grids = "\n".join(blocks)
     # the parents block under the grid: this litter's two, or every parent of a current litter
-    _par = []
-    for lt in reversed(SHOWN_LITTERS or [M_LITTER]):
-        for a in (lt["dam"], lt["sire"]):
-            if a not in _par:
-                _par.append(a)
-    ALL_PARENTS = "".join(adult_card(a) for a in _par)
+    M_PARENTS = parents_of(M_SHOWN or [M_LITTER])
     d_cards = "\n".join(card(s, n, x, c, D_PRICE, "Doberman Pinscher") for s, n, x, c, _ in D_LIST)
     # built here rather than inline in the template: an f-string cannot hold a
     # conditional multi-line block without nesting quotes of the same kind
@@ -3179,7 +3297,6 @@ def build_pages():
   </div>
   <div class="pgrid cols-3" style="margin-top:1.5rem">{d_cards}</div>''')
 
-    M_PARENTS = litter_parents(M_LITTER)
     D_PARENTS = (
       parent_card("mira-01", "Mira", "Mom", "Doberman Pinscher",
                   [("Registered", "Kingdom's Miraculous Grace"),
@@ -3241,9 +3358,23 @@ def build_pages():
         PUPPIES_TAIL = ""
     else:
         PUPPIES_TITLE = f"Munchkin Bernedoodles for Sale in Indiana | {BRAND}"
+        several = len(M_SHOWN) > 1
         PUPPIES_DESC  = (f"Munchkin Bernedoodle puppies for sale in Indiana, from "
-                         f"{M_LITTER['parents_short']}. Born {M_BORN}. "
-                         f"{PRICE_TXT}, ${DEPOSIT} deposit.")
+                         + (f"{n_word(len(M_SHOWN)).lower()} litters raised in our home. " if several else
+                            f"{M_LITTER['parents_short']}. Born {M_BORN}. ")
+                         + f"{PRICE_TXT}, {DEPOSIT_TXT} deposit.")
+        # With one litter the hero gives its dates and size. With more, each litter's own
+        # heading below does, because a date in the hero would be read as every puppy's.
+        hero_lede = (f"""{litter_intro(M_LITTER)}. Born
+        {M_BORN}. {avail_sentence}""" if not several else
+          f"We have {n_word(len(M_SHOWN)).lower()} litters with us, "
+          + ", and ".join(f"one from {litter_names(l)} born {_fmt_date(l['born'])}" for l in reversed(M_SHOWN))
+          + f". {avail_sentence}")
+        hero_dates = "" if several else f"""
+        <li><span class="k">Can go home</span><span class="v">{M_HOME_V}</span></li>
+        <li><span class="k">Expected adult size</span><span class="v">{M_SIZE}</span></li>"""
+        hero_note = (f'<p class="fine">{PRICE_WHICH.strip()}</p>' if PRICE_WHICH else "") if several \
+            else f'<p class="fine">{SIZE_NOTE}</p>'
         PUPPIES_INTRO = f'''  <div class="grid-2 narrow-left hic">
     <div class="col-title hic-head">
       <p class="eyebrow">{'Hope&rsquo;s litter' if SHOW_DOBERMANS else AVAIL_EYEBROW}</p>
@@ -3251,14 +3382,11 @@ def build_pages():
     </div>
     {desktop_only_img(LITTER_STEM, cls='framed hic-photo hide-mobile' + LITTER_WIDE, alt=LITTER_ALT, sizes=PHOTO_WIDE)}
     <div class="hic-copy">
-      <p class="lede">{litter_intro(M_LITTER)}. Born
-        {M_BORN}. {avail_sentence}</p>
+      <p class="lede">{hero_lede}</p>
       <ul class="facts">
-        {PRICE_FACTS}
-        <li><span class="k">Can go home</span><span class="v">{M_HOME_V}</span></li>
-        <li><span class="k">Expected adult size</span><span class="v">{M_SIZE}</span></li>
+        {PRICE_FACTS}{hero_dates}
       </ul>
-      <p class="fine">{SIZE_NOTE}</p>
+      {hero_note}
       <div class="btn-row" style="margin-top:1rem">
         {'<a class="btn btn-primary" href="apply.html">Apply for a puppy</a>' if M_OPEN else ''}
         <a class="btn {'btn-ghost' if M_OPEN else 'btn-primary'}" href="waitlist.html">Join the waitlist</a>
@@ -3272,7 +3400,7 @@ def build_pages():
     <div><h2 style="margin:0">Meet their parents</h2></div>
     <a class="btn btn-primary" href="parents.html">Full health details</a>
   </div>
-  <div class="parent-grid">{ALL_PARENTS}</div>
+  <div class="parent-grid">{M_PARENTS}</div>
 </div></section>
 
 <section id="delivery-states"><div class="wrap">
@@ -3287,6 +3415,12 @@ def build_pages():
   </div>
   <div class="btn-row" style="justify-content:center;margin-top:2rem"><a class="btn btn-primary" href="{FF_QUOTE_URL}" target="_blank" rel="noopener">Get a delivery quote</a><a class="btn btn-ghost" href="process.html#delivery">How delivery works</a></div>
 </div></section>'''
+    # Each other active breed is listed on its own page, so /puppies points at it.
+    PUPPIES_TAIL += "".join(f'''
+<section class="band-pink" id="{b['slug']}"><div class="wrap center">
+  <h2>Looking for {a_an(b['name'])}?</h2>
+  <div class="btn-row" style="justify-content:center;margin-top:1.25rem"><a class="btn btn-primary" href="{listing(b)}.html">See our {b['plural']}</a></div>
+</div></section>''' for b in OTHER_BREEDS)
     # a breed chooser needs at least two breeds to choose between
     breed_doors_section = dob(BREED_DOORS_HTML)
 
@@ -3322,16 +3456,28 @@ def build_pages():
         # this site as its website. Several unrelated businesses share the name, so the
         # link is what tells Google which one this is.
         "sameAs": [GBP_URL],
-        "priceRange": f"{PRICE_TXT}",
+        "priceRange": SITE.price,
         "logo": BASE + "/img/brand/logo-horizontal-forest.png",
         "url": BASE + "/", "image": BASE + "/img/og-card.png"})
 
     HOME_CARDS = "\n".join(
-        [card(*m[:4], M_PRICE, "Munchkin Bernedoodle") for m in home_munchkins(3 if SHOW_DOBERMANS else 4)]
+        [card(*m[:4], M_PRICE, "Munchkin Bernedoodle") for m in home_puppies(3 if SHOW_DOBERMANS else 4)]
         + ([card(*DOBERMANS[0][:4], D_PRICE, "Doberman Pinscher")] if SHOW_DOBERMANS else []))
     HOME_GRID = (f'<div class="pgrid" style="margin-top:2rem">\n{HOME_CARDS}\n  </div>' if HOME_CARDS
                  else '<p style="margin-top:1.5rem">Our last litter has all found families. '
                       '<a href="waitlist.html">Join the waitlist</a> to hear about the next one first.</p>')
+    if SHOW_DOBERMANS:
+        RAISING = "Munchkin Bernedoodles and Doberman Pinschers"
+    else:
+        RAISING = _and('<a href="%s.html">%s</a>' % (
+            "what-is-a-munchkin-bernedoodle" if b["slug"] == GUIDE_BREED else listing(b), b["plural"])
+            for b in ACTIVE_BREEDS)
+    if OTHER_BREEDS:
+        HOME_CTA = "<p>Each breed has its own page.</p>" + "".join(
+            f'\n    <a class="btn btn-primary" href="{listing(b)}.html">See our {b["plural"]}</a>' for b in ACTIVE_BREEDS)
+    else:
+        HOME_CTA = f"""<p>{'Every available puppy, both litters, in one place.' if SHOW_DOBERMANS else 'Every available puppy in one place.'}</p>
+    <a class="btn btn-primary" href="puppies.html">See all available puppies</a>"""
     page("index.html", f"{BREEDS_SHORT} Breeder in Indiana | {BRAND}",
       f"Family-raised {BREEDS_PHRASE} puppies from two sisters in northern Indiana. Raised in the home, around nieces and nephews, with early socialization.",
       f"""<section class="hero">
@@ -3343,7 +3489,7 @@ def build_pages():
       <div class="hero-copy">
         <p class="eyebrow">Family-raised in northern Indiana</p>
         <h1>{BREEDS_SHORT} puppies raised in the middle of real family life</h1>
-        <p class="lede">We are two sisters raising {'Munchkin Bernedoodles and Doberman Pinschers' if SHOW_DOBERMANS else '<a href="what-is-a-munchkin-bernedoodle.html">Munchkin Bernedoodles</a>'} underfoot in our home, around our nieces and nephews, the doorbell,
+        <p class="lede">We are two sisters raising {RAISING} underfoot in our home, around our nieces and nephews, the doorbell,
           and everything else a family sounds like.</p>
         <div class="btn-row">
           <a class="btn btn-primary" href="puppies.html">See available puppies</a>
@@ -3355,13 +3501,12 @@ def build_pages():
 </section>
 
 <section class="band-raise"><div class="wrap">
-  <p class="eyebrow">{AVAIL_EYEBROW}</p>
+  <p class="eyebrow">{SITE_EYEBROW}</p>
   <h2>Puppies looking for their families</h2>
-  <p class="lede">{'Munchkin Bernedoodles and Doberman Pinschers, raised underfoot in our home.' if SHOW_DOBERMANS else 'Munchkin Bernedoodles, raised underfoot in our home.'} A ${DEPOSIT} deposit holds your puppy.</p>
+  <p class="lede">{PLURALS_TXT}, raised underfoot in our home. A {SITE.deposit} deposit holds your puppy.</p>
   {HOME_GRID}
   <div class="section-cta">
-    <p>{'Every available puppy, both litters, in one place.' if SHOW_DOBERMANS else 'Every available puppy in one place.'}</p>
-    <a class="btn btn-primary" href="puppies.html">See all available puppies</a>
+    {HOME_CTA}
   </div>
 </div></section>
 
@@ -3395,13 +3540,13 @@ def build_pages():
     <a class="btn btn-primary" href="parents.html">Meet the parents</a>
   </div>
   <div class="parent-grid">
-{M_PARENTS}{D_PARENTS if SHOW_DOBERMANS else ''}
+{parents_of(SHOWN_LITTERS or [M_LITTER])}{D_PARENTS if SHOW_DOBERMANS else ''}
   </div>
 </div></section>
 
 <section class="band-pink" style="margin-bottom:0"><div class="wrap center">
   <h2>Litters reserve quickly</h2>
-  <p class="lede">One puppy from this litter went home to a waitlist family before it
+  <p class="lede">One puppy from {tied('this litter', T_OUR)} went home to a waitlist family before it
     was ever listed. Join the waitlist and you hear about the next litter first.</p>
   <div class="btn-row" style="justify-content:center">
     <a class="btn btn-primary" href="waitlist.html">Join the waitlist</a></div>
@@ -3421,6 +3566,67 @@ def build_pages():
             for i, (sl, n, *_rest) in enumerate(MUNCHKINS)]})
     page("puppies.html", PUPPIES_TITLE, PUPPIES_DESC, PUPPIES_BODY,
       extra_head=f'<script type="application/ld+json">{puppies_ld}</script>\n')
+
+    # The page an active breed gets from data/breeds.json until it has a hand-made one.
+    for b in OTHER_BREEDS:
+        lits = [l for l in SHOWN_LITTERS if breed_of(l) is b]
+        mine = [m for l in reversed(lits) for m in litter_puppies(l)]
+        still = [m for m in mine if m[0] not in SPOKEN_FOR]
+        q = quoted([puppy_money(m[0]) for m in still] or [litter_money(l) for l in lits[-1:]] or [_M])
+        stem, alt = (litter_photo(lits[-1])[:2] if lits else (b["photo"], f"{b['name']} puppy"))
+        facts = "" if not still else f"""
+      <ul class="facts">
+        <li><span class="k">Adoption fee</span><span class="v">{q.price}</span></li>
+        <li><span class="k">Deposit to reserve</span><span class="v">{q.deposit}</span></li>
+        <li><span class="k">Cash adoption fee</span><span class="v">{q.cash}</span></li>
+        <li><span class="k">Sales tax</span><span class="v">{IN_TAX_PCT}, added to the total</span></li>
+      </ul>""" + (f'\n      <p class="fine">{q.which.strip()}</p>' if q.which else "")
+        cross = f"{'An' if a_an(b['name'])[1] == 'n' else 'A'} {b['name']} is a cross of the {' and the '.join(b['mix'])}." if len(b["mix"]) > 1 else ""
+        now = (f"{n_word(len(still))} {'is' if len(still) == 1 else 'are'} still looking for a family."
+               if still else "Every puppy in our last litter has found a family." if mine
+               else "Join the waitlist to hear about a litter before it is listed.")
+        grids = "".join(f"""
+  <div class="section-head" style="margin-top:clamp(2.75rem,4.5vw,4rem)">
+    <div>
+      <h2 style="margin:0">{litter_names(l)}</h2>
+      <p class="fine" style="margin:.35rem 0 0">Born {_fmt_date(l["born"])}. {'Ready to go home now.' if home_ready(l["home"]) else 'Can go home as soon as ' + _fmt_date(l["home"]) + '.'}
+        {f'Expected adult size {l["size"]}. ' if l["size"] else ''}{size_note(l)}</p>
+    </div>
+  </div>
+  <div class="pgrid cols-4" style="margin-top:1.5rem">{"".join(card(*m[:4], 0, b["name"]) for m in litter_puppies(l))}</div>""" for l in reversed(lits))
+        parents = f"""
+<section class="band-raise"><div class="wrap">
+  <div class="section-head">
+    <div><h2 style="margin:0">Meet their parents</h2></div>
+    <a class="btn btn-primary" href="parents.html">Full health details</a>
+  </div>
+  <div class="parent-grid">{parents_of(lits)}</div>
+</div></section>""" if lits else ""
+        item_ld = json.dumps({"@context": "https://schema.org", "@type": "ItemList",
+            "name": f"Available {b['name']} puppies",
+            "itemListOrder": "https://schema.org/ItemListOrderAscending",
+            "numberOfItems": len(mine),
+            "itemListElement": [{"@type": "ListItem", "position": i + 1, "name": m[1],
+                                 "url": f"{BASE}/puppy-{m[0]}"} for i, m in enumerate(mine)]})
+        page(f"{listing(b)}.html", f"{b['plural']} for Sale in Indiana | {BRAND}",
+          f"{b['name']} puppies from a family breeder in northern Indiana."
+          + (f" {q.price}, {q.deposit} deposit." if still else " Join the waitlist to hear about a litter first."),
+          f"""<section><div class="wrap">
+  <div class="grid-2 narrow-left hic">
+    <div class="col-title hic-head">
+      <p class="eyebrow">{'Available now' if still else 'Between litters'}</p>
+      <h1>{b['name']} puppies for sale</h1>
+    </div>
+    {img_tag(stem, cls='framed hic-photo', alt=alt, lazy=False, priority=True, sizes=PHOTO_WIDE) if stem else ''}
+    <div class="hic-copy">
+      <p class="lede">{' '.join(t for t in (b['intro'] or cross, now) if t)}</p>{facts}
+      <div class="btn-row" style="margin-top:1rem">
+        {'<a class="btn btn-primary" href="apply.html">Apply for a puppy</a>' if still else ''}
+        <a class="btn {'btn-ghost' if still else 'btn-primary'}" href="waitlist.html">Join the waitlist</a>
+      </div>
+    </div>
+  </div>{grids}
+</div></section>{parents}""", extra_head=f'<script type="application/ld+json">{item_ld}</script>\n' if mine else "")
 
     if SHOW_DOBERMANS:
       page("munchkin-bernedoodles.html", "Munchkin Bernedoodle Puppies for Sale | Bless Your Paws Puppies",
@@ -3504,19 +3710,21 @@ def build_pages():
   {dob('<div class="parent-grid">' + str(D_PARENTS) + '</div>')}
 </div></section>""")
 
+    SIZE_FAQ = tied(SIZE_FULL.replace("Our current litter", '<a href="puppies.html">Our current litter</a>'),
+                    SIZE_FULL)
     faq = [
       ("How big does a Munchkin Bernedoodle get?",
-       f"Most mature between 10 and 25 lbs and stand roughly 12 to 15 inches at the shoulder. <a href=\"puppies.html\">Our current litter</a> is expected at {M_SIZE} full grown. Size varies puppy to puppy, so ask us about the one you love."),
+       f"Most mature between 10 and 25 lbs and stand roughly 12 to 15 inches at the shoulder. {SIZE_FAQ}. Size varies puppy to puppy, so ask us about the one you love."),
       ("How much does a Munchkin Bernedoodle cost?",
-       f"Ours are {PRICE_TXT}, or {CASH_TXT} when the deposit and the balance are both paid in cash, with {IN_TAX_PCT} Indiana sales tax added. A ${DEPOSIT} deposit reserves your puppy.{PRICE_WHICH} <a href=\"munchkin-bernedoodle-price.html\">What the price covers</a> is on our price page."),
+       f"Ours are {PRICE_TXT}, or {CASH_TXT} when the deposit and the balance are both paid in cash, with {IN_TAX_PCT} Indiana sales tax added. A {DEPOSIT_TXT} deposit reserves your puppy.{PRICE_WHICH} <a href=\"munchkin-bernedoodle-price.html\">What the price covers</a> is on our price page."),
       ("Is a Munchkin Bernedoodle a real breed?",
-       "It is a cross rather than a registered breed. The American Kennel Club does not register Bernedoodles of any size, and in the Bernedoodle world Munchkin describes small overall size. Ours are a Mini Multi Gen Bernedoodle crossed with a Cavalier King Charles Spaniel."),
+       "It is a cross rather than a registered breed. The American Kennel Club does not register Bernedoodles of any size, and in the Bernedoodle world Munchkin describes small overall size. " + tied("Ours are", f"The puppies in {T_OUR} are") + " a Mini Multi Gen Bernedoodle crossed with a Cavalier King Charles Spaniel."),
       ("When is a Munchkin Bernedoodle full grown?",
        "<a href=\"munchkin-bernedoodle-size.html#growth\">Small-breed dogs usually reach their adult size between 6 and 12 months of age</a>, and the fastest growth is over by about 6 to 8 months."),
       ("Where can I find Munchkin Bernedoodle puppies for sale in Indiana?",
        f"We raise ours in our home in northern Indiana, and <a href=\"puppies.html\">the puppies still available</a> are listed with their prices. You can collect your puppy from us, or our delivery partner, {FF_NAME}, brings puppies to families in {FF_STATE_COUNT} states."),
       ("How does a Munchkin Bernedoodle end up so small?",
-       "By breeding down through generations and crossing in a naturally smaller parent breed. Ours come from a 22 lb Mini Multi Gen Bernedoodle mother and a 19 lb Cavalier father."),
+       "By breeding down through generations and crossing in a naturally smaller parent breed. " + tied("Ours come", f"The puppies in {T_OUR} come") + " from a 22 lb Mini Multi Gen Bernedoodle mother and a 19 lb Cavalier father."),
       ("How is this different from a Mini or Micro Bernedoodle?",
        "A Mini or Micro Bernedoodle usually gets small by crossing to a smaller Poodle. A Munchkin adds Cavalier King Charles Spaniel, which brings the size down and brings the Cavalier's calm, affectionate temperament with it."),
       ("Do they shed? Are they hypoallergenic?",
@@ -3540,13 +3748,13 @@ def build_pages():
       ("Are they good for a first-time owner?",
        "Yes, if you can give them company and a routine. They are affectionate, moderate energy, and highly trainable, which is a forgiving combination for a first dog."),
       ("What health testing do the parents have?",
-       "<a href=\"parents.html\">Troy</a> has a full Wisdom Panel and we publish it in full, including the one variant she has a copy of. Bip Finch, our AKC-registered sire, is clear of Cavalier-specific conditions, and we are gathering his full results to publish the same way."
+       tied("", f"For {T_OUR}, ") + "<a href=\"parents.html\">Troy</a> has a full Wisdom Panel and we publish it in full, including the one variant she has a copy of. Bip Finch, our AKC-registered sire, is clear of Cavalier-specific conditions, and we are gathering his full results to publish the same way."
        + (" On the Doberman side, Mira has a full genetic panel plus OFA heart and eye screening, and we link her actual records." if SHOW_DOBERMANS else "")),
       ("What comes home with the puppy?",
        "A vaccination and health record, our vet's exam, a microchip, a small bag of the food they are already eating, a collar and leash, a blanket, and toys."
        + (" Doberman puppies also come with AKC registration, a one year genetic health guarantee, microchipping, tail docked and dew claws removed." if SHOW_DOBERMANS else "")),
       ("How do I reserve one, and is the deposit refundable?",
-       f"<a href=\"process.html\">A ${DEPOSIT} deposit reserves your puppy</a> and applies to your balance. The deposit is non-refundable. If you change your mind about which puppy, you can move it to another available puppy."),
+       f"<a href=\"process.html\">A {DEPOSIT_TXT} deposit reserves your puppy</a> and applies to your balance. The deposit is non-refundable. If you change your mind about which puppy, you can move it to another available puppy."),
     ]
     faq_ld = json.dumps({"@context": "https://schema.org", "@type": "FAQPage",
       "mainEntity": [{"@type": "Question", "name": q,
@@ -3621,9 +3829,9 @@ def build_pages():
     # because no registry sets one and none was supplied. The sizes shown are the AKC
     # parent-breed figures already on the site, the Munchkin range the site already uses,
     # and our own dam's breed and weight from data/adults.json.
-    _dam = ADULTS.get(M_LITTER["dam"], {})
-    _dam_w = _weight(M_LITTER["dam"])
-    DAM_MINI = (f"{_dam['name']}, the mom of our litter, is a {_dam['breed']} who weighs {_dam_w}"
+    _dam = ADULTS.get(T_LITTER["dam"], {})
+    _dam_w = _weight(T_LITTER["dam"])
+    DAM_MINI = (f"{_dam['name']}, the mom of {T_OUR}, is a {_dam['breed']} who weighs {_dam_w}"
                 if _dam and _dam_w and "Mini" in _dam.get("breed", "") else "")
     mini_copy = ('<p>There is no single answer, because no registry sets a size for a Mini. '
       'A Mini Bernedoodle gets its size from the smaller Poodle in its background. A Miniature '
@@ -3633,8 +3841,8 @@ def build_pages():
          'can mean.</p>' if DAM_MINI else '')
       + '<p>The way to compare a Mini with a Munchkin is to ask each breeder for the parents\' '
       'weights. Ours are on the <a href="parents.html">parents</a> page, and our '
-      '<a href="munchkin-bernedoodle-size.html">size guide</a> shows how we estimate the '
-      'litter\'s adult weight from them.</p>')
+      '<a href="munchkin-bernedoodle-size.html">size guide</a> shows how we estimate '
+      + tied('the ', 'a ') + 'litter\'s adult weight from them.</p>')
     VS_SIZES = f"""<section><div class="wrap">
   <p class="eyebrow center">Sizes side by side</p>
   <h2 class="center">How big each one gets</h2>
@@ -3647,14 +3855,14 @@ def build_pages():
       <tr><th scope="row">Standard</th><td>A Bernese Mountain Dog and a Standard Poodle.</td><td>Can reach 70 lbs or more.</td></tr>
       <tr><th scope="row">Mini</th><td>A smaller Poodle in place of the Standard.</td><td>No set size. It depends on the Poodle parent and the generation.</td></tr>
       <tr><th scope="row">Micro</th><td>Bred smaller than a typical Mini.</td><td>No set size. The name describes small rather than a recipe.</td></tr>
-      <tr><th scope="row">Munchkin</th><td>A Bernedoodle crossed with a Cavalier King Charles Spaniel.</td><td>Usually 10 to 25 lbs full grown. Our current litter is expected at {M_SIZE}.</td></tr>
+      <tr><th scope="row">Munchkin</th><td>A Bernedoodle crossed with a Cavalier King Charles Spaniel.</td><td>Usually 10 to 25 lbs full grown. {SIZE_LINE}.</td></tr>
     </tbody>
   </table></div>
 </div></section>
 
 """ + hic_pair('How big does a Mini Bernedoodle get?',
         img_tag('troy-01', folder='dogs', cls='framed hic-photo',
-                alt='Troy, the Mini Multi Gen Bernedoodle who is the mother of our litter',
+                alt=f'Troy, the Mini Multi Gen Bernedoodle who is the mother of {T_OUR}',
                 sizes=PHOTO_WIDE),
         mini_copy, band='band-raise', sid='mini-size')
     vs_faq = [
@@ -3663,7 +3871,7 @@ def build_pages():
       ("Is a Munchkin Bernedoodle the same as a Mini Bernedoodle?",
        "No. A Mini Bernedoodle is a Bernese Mountain Dog and Poodle cross made small with a smaller Poodle. A Munchkin adds a third breed, the Cavalier King Charles Spaniel, which brings the size down and adds the Cavalier's temperament."),
       ("How big does a Munchkin Bernedoodle get?",
-       f"Most mature between 10 and 25 lbs and stand roughly 12 to 15 inches at the shoulder. Our current litter is expected at {M_SIZE} full grown."),
+       f"Most mature between 10 and 25 lbs and stand roughly 12 to 15 inches at the shoulder. {SIZE_FULL}."),
     ]
     VS_FAQ_LD = json.dumps({"@context": "https://schema.org", "@type": "FAQPage",
       "mainEntity": [{"@type": "Question", "name": q,
@@ -3681,12 +3889,12 @@ def build_pages():
       <p class="eyebrow">Breed guide</p>
       <h1>Munchkin vs Mini vs Micro Bernedoodle</h1>
     </div>
-    {img_tag('troy-01', folder='dogs', cls='framed hic-photo', alt='Troy, the Mini Multi Gen Bernedoodle who is the mother of our litter', lazy=False, priority=True, sizes=PHOTO_WIDE)}
+    {img_tag('troy-01', folder='dogs', cls='framed hic-photo', alt=f'Troy, the Mini Multi Gen Bernedoodle who is the mother of {T_OUR}', lazy=False, priority=True, sizes=PHOTO_WIDE)}
     <div class="hic-copy">
       <p class="lede">All three are small Bernedoodles, and the names get used loosely.
         The real difference is how each one is bred to be small, and only one of them
         brings in a third breed.</p>
-      <p>Our litter's mom, Troy, is a Mini Multi Gen Bernedoodle. The puppies' dad is a Cavalier
+      <p>{tied("Our litter's mom, Troy,", f"Troy, the mom of {T_OUR},")} is a Mini Multi Gen Bernedoodle. The puppies' dad is a Cavalier
         King Charles Spaniel. That Cavalier is what makes the puppies Munchkins rather than
         Minis.</p>
     </div>
@@ -3733,7 +3941,7 @@ def build_pages():
 
 {hic_pair('Choosing between them',
   img_tag(page_lead('havilah'), cls='framed hic-photo', alt='Havilah, a blue merle phantom Munchkin Bernedoodle puppy', sizes=PHOTO_WIDE),
-  '<p>If size matters most, look at the parents rather than the name. Our <a href="munchkin-bernedoodle-size.html">size guide</a> shows how we estimate this litter\'s adult weight from theirs.</p><p>If temperament matters most, the Cavalier is the difference a Munchkin brings. Its breed standard describes a friendly, non-aggressive dog with no tendency toward nervousness or shyness. More on that is in our page on <a href="bernedoodle-lifespan-temperament.html#temperament">temperament</a>.</p><p>In the Bernedoodle world, Munchkin describes small overall size, not a separate breed.</p>',
+  f'<p>If size matters most, look at the parents rather than the name. Our <a href="munchkin-bernedoodle-size.html">size guide</a> shows how we estimate {tied("this", "a")} litter\'s adult weight from theirs.</p><p>If temperament matters most, the Cavalier is the difference a Munchkin brings. Its breed standard describes a friendly, non-aggressive dog with no tendency toward nervousness or shyness. More on that is in our page on <a href="bernedoodle-lifespan-temperament.html#temperament">temperament</a>.</p><p>In the Bernedoodle world, Munchkin describes small overall size, not a separate breed.</p>',
   band='band-raise')}
 
 <section><div class="wrap">
@@ -3746,7 +3954,7 @@ def build_pages():
 
 {sibling_links('munchkin-vs-mini-bernedoodle.html')}
 
-{closing_band('Meet the Munchkins in our current litter.', ('puppies.html', 'See available puppies'), ('waitlist.html', 'Join the waitlist'))}""",
+{closing_band(tied('Meet the Munchkins in our current litter.', 'Meet the Munchkins with us now.'), ('puppies.html', 'See available puppies'), ('waitlist.html', 'Join the waitlist'))}""",
       og_image="img/dogs/troy-01.jpg",
       extra_head=f'<script type="application/ld+json">{VS_FAQ_LD}</script>\n')
 
@@ -3760,7 +3968,7 @@ def build_pages():
     page("munchkin-bernedoodle-price.html",
       f"Munchkin Bernedoodle Price and Cost | {BRAND}",
       f"What a Munchkin Bernedoodle from us costs: the {PRICE_TXT} adoption fee, the "
-      f"{CASH_TXT} cash price, the ${DEPOSIT} deposit, and what comes home with it.",
+      f"{CASH_TXT} cash price, the {DEPOSIT_TXT} deposit, and what comes home with it.",
       f"""<section><div class="wrap">
   <div class="grid-2 narrow-left hic">
     <div class="col-title hic-head">
@@ -3769,7 +3977,7 @@ def build_pages():
     </div>
     {img_tag(page_lead('jericho'), cls='framed hic-photo', alt='Jericho, a blue merle parti Munchkin Bernedoodle puppy', lazy=False, priority=True, sizes=PHOTO_WIDE)}
     <div class="hic-copy">
-      <p class="lede">A Munchkin Bernedoodle from our litter has an adoption fee of
+      <p class="lede">A Munchkin Bernedoodle from {tied('our litter', 'us')} has an adoption fee of
         {PRICE_TXT}. Here is exactly what that covers, how the deposit and the cash price
         work, and what else to plan for once your puppy is home.</p>
       <ul class="facts">
@@ -3778,7 +3986,7 @@ def build_pages():
         <li><span class="k">Paid in full by card</span><span class="v">{PRICE_TAXED_TXT} with tax</span></li>
         <li><span class="k">Cash adoption fee</span><span class="v">{CASH_TXT}</span></li>
         <li><span class="k">Paid in full in cash</span><span class="v">{CASH_TAXED_TXT} with tax</span></li>
-        <li><span class="k">Deposit to reserve</span><span class="v">${DEPOSIT}</span></li>
+        <li><span class="k">Deposit to reserve</span><span class="v">{DEPOSIT_TXT}</span></li>
         <li><span class="k">Balance due</span><span class="v">Before or at pickup</span></li>
         <li><span class="k">We accept</span><span class="v">Card or cash, not checks</span></li>
       </ul>
@@ -3790,7 +3998,7 @@ def build_pages():
 
 {hic_pair('How the deposit works',
   img_tag(page_lead('shiloh'), cls='framed hic-photo', alt='Shiloh, a blue merle phantom Munchkin Bernedoodle puppy', sizes=PHOTO_WIDE),
-  f'<p>A short <a href="apply.html">application</a> comes before the deposit. The ${DEPOSIT} deposit then holds your puppy while they finish growing up with us, and it comes off what you owe at pickup. The deposit is non-refundable. If your plans change, it can move to another available puppy.</p><p>The whole sequence, from first visit to going home, is on our <a href="process.html">how it works</a> page.</p>',
+  f'<p>A short <a href="apply.html">application</a> comes before the deposit. The {DEPOSIT_TXT} deposit then holds your puppy while they finish growing up with us, and it comes off what you owe at pickup. The deposit is non-refundable. If your plans change, it can move to another available puppy.</p><p>The whole sequence, from first visit to going home, is on our <a href="process.html">how it works</a> page.</p>',
   band='band-raise', flip=True, sid='deposit')}
 
 <section class="band-forest" id="included"><div class="wrap">
@@ -3852,7 +4060,7 @@ def build_pages():
 </div></section>
 
 {hic_pair('How long they live',
-  img_tag('troy-01', folder='dogs', cls='framed hic-photo', alt='Troy, the Mini Multi Gen Bernedoodle who is the mother of our litter', sizes=PHOTO_WIDE),
+  img_tag('troy-01', folder='dogs', cls='framed hic-photo', alt=f'Troy, the Mini Multi Gen Bernedoodle who is the mother of {T_OUR}', sizes=PHOTO_WIDE),
   '<p>There is little research on Munchkin Bernedoodles as a group, so the best guides are the parent breeds and the dog\'s size. Small doodles like the Munchkin often reach twelve to fifteen years. A UK study of more than 580,000 dogs put the median lifespan across all dogs at 12.5 years, and found that small breeds with longer noses lived longest, at a median of about 13.3 years.</p><p>How a dog is looked after matters as much as its breed. A North American study of more than 50,000 middle-aged dogs across 12 breeds found that overweight dogs had a shorter median lifespan than dogs at a healthy weight in every breed it looked at. Feeding well, keeping your dog lean and keeping up with vet checkups are the parts most in your control.</p>',
   band='band-raise', flip=True, sid='lifespan')}
 
@@ -3870,7 +4078,7 @@ def build_pages():
 </div></section>
 
 {hic_pair('Where the personality comes from',
-  img_tag('cavalier-sire-01', folder='dogs', cls='framed hic-photo', alt='Bip Finch, the ruby Cavalier King Charles Spaniel who is the father of our litter', sizes=PHOTO_WIDE),
+  img_tag('cavalier-sire-01', folder='dogs', cls='framed hic-photo', alt=f'Bip Finch, the ruby Cavalier King Charles Spaniel who is the father of {T_OUR}', sizes=PHOTO_WIDE),
   '<p>The Cavalier King Charles Spaniel half is where the gentleness comes from: a calm, cuddly dog that is happiest in a lap. The Bernedoodle half adds a playful streak and a quick mind that takes well to training.</p><p>The official breed standards describe the three parent breeds in much the same terms. The Cavalier is friendly and non-aggressive, with no tendency toward nervousness or shyness. The Poodle is very active and intelligent. The Bernese is self-confident, alert and good-natured.</p><p>Most Munchkins land somewhere between them, and each puppy is its own mix, which is why we get to know every puppy before we suggest one to a family.</p>',
   band='band-raise', sid='temperament')}
 
@@ -3993,10 +4201,18 @@ def build_pages():
     # Only published size facts. M_SIZE is a projection from the parents, not an observed
     # figure (no grown-litter data, Alex 2026-08-28), and the page says so. No growth-by-age
     # chart: none was supplied and inventing one is exactly what this repo forbids.
+    # One litter keeps its own parents' weights beside its range. More than one, and the range
+    # is given litter by litter, with the weights on the parent cards below.
+    SIZE_FACTS = tied(f"""<li><span class="k">Expected adult weight</span><span class="v">{M_SIZE}</span></li>
+        <li><span class="k">Mom, Troy</span><span class="v">22 lbs</span></li>
+        <li><span class="k">Dad, Bip Finch</span><span class="v">19 lbs</span></li>""",
+        "\n        ".join(f'<li><span class="k">{litter_names(l)}\'s litter</span><span class="v">{l["size"]}</span></li>'
+                          for l in _m_litters if l["size"]))
     page("munchkin-bernedoodle-size.html",
       f"Munchkin Bernedoodle Full Grown Size | {BRAND}",
-      f"How big a Munchkin Bernedoodle gets full grown: our litter's expected {M_SIZE} "
-      "adult size, the parents' weights, and why littermates vary.",
+      "How big a Munchkin Bernedoodle gets full grown: "
+      + tied(f"our litter's expected {M_SIZE} adult size", "the adult size we expect from each litter")
+      + ", the parents' weights, and why littermates vary.",
       f"""<section><div class="wrap">
   <div class="grid-2 narrow-left hic">
     <div class="col-title hic-head">
@@ -4005,13 +4221,11 @@ def build_pages():
     </div>
     {img_tag(page_lead('jordan'), cls='framed hic-photo', alt='Jordan, a blue merle parti Munchkin Bernedoodle puppy', lazy=False, priority=True, sizes=PHOTO_WIDE)}
     <div class="hic-copy">
-      <p class="lede">Our current litter is expected to be {M_SIZE} full grown. That is
+      <p class="lede">{tied(f"Our current litter is expected to be {M_SIZE} full grown", SIZE_FULL)}. That is
         an estimate from the parents' weights rather than a measurement of grown puppies,
         and the rest of this page shows where it comes from.</p>
       <ul class="facts">
-        <li><span class="k">Expected adult weight</span><span class="v">{M_SIZE}</span></li>
-        <li><span class="k">Mom, Troy</span><span class="v">22 lbs</span></li>
-        <li><span class="k">Dad, Bip Finch</span><span class="v">19 lbs</span></li>
+        {SIZE_FACTS}
         <li><span class="k">Typical for the cross</span><span class="v">10 to 25 lbs</span></li>
         <li><span class="k">Typical height</span><span class="v">About 12 to 15 inches at the shoulder</span></li>
       </ul>
@@ -4025,9 +4239,9 @@ def build_pages():
       <p class="eyebrow">The parents</p>
       <h2>Start with the parents</h2>
       <p class="lede" style="max-width:62ch;margin:0">The best guide to how big a puppy will
-        grow is the size of the dogs it came from. Troy weighs 22 lbs and Bip Finch weighs
-        19 lbs, so we expect most of the litter to mature somewhere near them. We set the
-        top of our range above Troy's own weight on purpose. A puppy can outgrow both
+        grow is the size of the dogs it came from. {tied("", f"In {T_OUR}, ")}Troy weighs 22 lbs and Bip Finch weighs
+        19 lbs, so we expect most of {tied("the", "that")} litter to mature somewhere near them. We set the
+        top of {tied("our", "that")} range above Troy's own weight on purpose. A puppy can outgrow both
         parents, and we would rather you plan for a slightly bigger dog than be surprised
         by one.</p>
     </div>
@@ -4102,7 +4316,7 @@ def build_pages():
        "one side to the other."),
       ("red", "Red",
        "Red runs from a light, warm red to a deep mahogany, and it can be solid or paired "
-       "with white. Our sire is a ruby Cavalier, which is the Cavalier name for solid red. "
+       "with white. " + tied("Our sire", f"Bip Finch, the sire of {T_OUR},") + " is a ruby Cavalier, which is the Cavalier name for solid red. "
        "Whether a dog makes red or black pigment is controlled largely by the MC1R gene."),
       ("tri", "Tri color",
        "Tri color is the classic Bernese look: a dark base with white on the face, chest "
@@ -4116,7 +4330,7 @@ def build_pages():
             return ""
         cards = "".join(card(sl, nm, sx, co, M_PRICE, "Munchkin Bernedoodle")
                         for sl, nm, sx, co, *_ in hits)
-        return (f'\n  <p class="eyebrow" style="margin-top:1.5rem">In this litter</p>'
+        return (f'\n  <p class="eyebrow" style="margin-top:1.5rem">{tied("In this litter", "With us now")}</p>'
                 f'\n  <div class="pgrid cols-4">{cards}</div>')
     color_blocks = "\n".join(
         ('<section' + (' class="band-raise"' if i % 2 else '') + f' id="{w}"><div class="wrap">\n'
@@ -4125,7 +4339,7 @@ def build_pages():
     page("bernedoodle-colors.html",
       f"Merle, Phantom and Parti Bernedoodle Colors | {BRAND}",
       "What merle, blue merle, phantom, parti, red and tri color mean on a Bernedoodle, "
-      "shown on the puppies in our Munchkin Bernedoodle litter.",
+      "shown on " + tied("the puppies in our Munchkin Bernedoodle litter.", "our own Munchkin Bernedoodle puppies."),
       f"""<section><div class="wrap">
   <div class="grid-2 narrow-left hic">
     <div class="col-title hic-head">
@@ -4137,7 +4351,7 @@ def build_pages():
       <p class="lede">A Bernedoodle's coat is described by two things: its colors, and
         the pattern they are laid out in. Merle, phantom and parti are patterns. Red,
         black and blue are colors. Most coats are a mix of the two.</p>
-      <p>Each section below explains one of them and, where our current litter has it,
+      <p>Each section below explains one of them and, where {tied("our current litter has it", "a puppy with us now has it")},
         shows you the puppies who wear it. Every puppy in the litter is the same price
         whatever its color.</p>
     </div>
@@ -4151,8 +4365,8 @@ def build_pages():
     <div>
       <p class="eyebrow">The parents</p>
       <h2>Where our colors come from</h2>
-      <p class="lede" style="max-width:62ch;margin:0">The litter's mom, Troy, is a blue
-        merle parti Mini Multi Gen Bernedoodle, and their dad is a ruby Cavalier King
+      <p class="lede" style="max-width:62ch;margin:0">{tied("The litter's mom, Troy,", f"Troy, the mom of {T_OUR},")} is a blue
+        merle parti Mini Multi Gen Bernedoodle, and {tied("their", "that litter's")} dad is a ruby Cavalier King
         Charles Spaniel. A puppy's coat can lighten or shift as the adult coat comes in, so
         if color matters to you, ask us what we are seeing as your puppy grows.</p>
     </div>
@@ -4163,14 +4377,22 @@ def build_pages():
 
 {sibling_links('bernedoodle-colors.html')}
 
-{closing_band('See every puppy in the litter, with their colors.', ('puppies.html', 'See available puppies'), ('waitlist.html', 'Join the waitlist'))}""",
+{closing_band(tied('See every puppy in the litter, with their colors.', 'See every Munchkin with us now, with their colors.'), ('puppies.html', 'See available puppies'), ('waitlist.html', 'Join the waitlist'))}""",
       og_image=f"img/puppies/{LITTER_STEM}.jpg")
 
     # The buying step near the top of the breed guide (2026-11-23 search review). The guide
     # carries most of the site's search impressions, and the page-one results for the breed
     # name show puppies and prices up front. Cards and prices are derived, never written.
-    GUIDE_HOME = ("ready to go home now" if home_ready(M_LITTER["home"])
-                  else f"can go home as soon as {M_HOME}")
+    # The dates belong to the litters that still have puppies, not to the newest litter.
+    _going = lambda l: ("ready to go home now" if home_ready(l["home"])
+                        else f"can go home as soon as {_fmt_date(l['home'])}")
+    _sell = [l for l in M_SHOWN if any(PUP[m[0]]["litter"] == l["slug"] for m in M_OPEN)] or [M_LITTER]
+    if len(_sell) == 1:
+        GUIDE_DATES = f"Born {_fmt_date(_sell[0]['born'])}, and {_going(_sell[0])}."
+    else:
+        GUIDE_DATES = " ".join(
+            f"{litter_names(l)}'s litter was born {_fmt_date(l['born'])} and "
+            f"{'is ' if home_ready(l['home']) else ''}{_going(l)}." for l in reversed(_sell))
     guide_open_cards = "\n".join(card(s_, n_, x_, c_, M_PRICE, "Munchkin Bernedoodle")
                                   for s_, n_, x_, c_, _ in M_OPEN)
     GUIDE_BUY = (f"""<section class="band-pink" id="available"><div class="wrap">
@@ -4178,7 +4400,7 @@ def build_pages():
     <div>
       <p class="eyebrow">{AVAIL_EYEBROW}</p>
       <h2 style="margin:0">Munchkin Bernedoodle puppies you can bring home</h2>
-      <p class="fine" style="margin:.35rem 0 0">{n_word(len(M_OPEN))} {'puppy is' if len(M_OPEN) == 1 else 'puppies are'} still looking for a family. Born {M_BORN}, and {GUIDE_HOME}.</p>
+      <p class="fine" style="margin:.35rem 0 0">{n_word(len(M_OPEN))} {'puppy is' if len(M_OPEN) == 1 else 'puppies are'} still looking for a family. {GUIDE_DATES}</p>
     </div>
     <div class="btn-row">
       <a class="btn btn-primary" href="apply.html">Apply for a puppy</a>
@@ -4189,10 +4411,10 @@ def build_pages():
   <ul class="facts guide-price">
         {PRICE_FACTS}
   </ul>
-  <p class="fine"><a href="munchkin-bernedoodle-price.html">What the price covers</a> and <a href="puppies.html">the whole litter</a>.</p>
-</div></section>""" if M_OPEN else """<section class="band-pink" id="available"><div class="wrap center">
+  <p class="fine"><a href="munchkin-bernedoodle-price.html">What the price covers</a> and <a href="puppies.html">{'the whole litter' if len(M_SHOWN) <= 1 else 'every puppy with us'}</a>.</p>
+</div></section>""" if M_OPEN else f"""<section class="band-pink" id="available"><div class="wrap center">
   <p class="eyebrow">The next litter</p>
-  <h2>Every puppy in our current litter has found a family</h2>
+  <h2>Every puppy in our current {'litter' if len(M_SHOWN) <= 1 else 'litters'} has found a family</h2>
   <p class="lede" style="max-width:60ch;margin:0 auto">Waitlist families hear about the next litter first, in the order they joined.</p>
   <div class="btn-row" style="justify-content:center;margin-top:1.25rem"><a class="btn btn-primary" href="waitlist.html">Join the waitlist</a></div>
 </div></section>""")
@@ -4207,7 +4429,7 @@ def build_pages():
     {img_tag('shiloh-01', cls='framed hic-photo', alt='Shiloh, a blue merle phantom Munchkin Bernedoodle puppy', lazy=False, priority=True, sizes=PHOTO_WIDE)}
     <div class="hic-copy">
       <p class="lede">A Munchkin Bernedoodle is an intentionally small Bernedoodle cross.
-      Ours come from a Mini Multi Gen Bernedoodle mom and an AKC Cavalier King Charles
+      {tied("Ours come", f"The puppies in {T_OUR} come")} from a Mini Multi Gen Bernedoodle mom and an AKC Cavalier King Charles
       Spaniel dad, which brings the size down naturally and adds the Cavalier's
       famously gentle temperament.</p>
     </div>
@@ -4225,11 +4447,11 @@ def build_pages():
         describes small overall size. A Munchkin Bernedoodle is a little dog that keeps
         the Bernedoodle look, usually somewhere between 10 and 25 lbs full grown, where
         a standard Bernedoodle can reach 70 lbs or more.</p>
-      <p>Ours come from a small mom at 22 lbs bred to a small dad at 19 lbs. Troy's full
+      <p>{tied("Ours come", f"The puppies in {T_OUR} come")} from a small mom at 22 lbs bred to a small dad at 19 lbs. Troy's full
         panel is on the <a href="parents.html">parents</a> page so you can read it for
         yourself rather than take our word for it, and Bip Finch's will go up the same way
         once we have a legible copy of it.</p>
-      <p>For what that means for this litter, see
+      <p>For what that means for {tied("this", "each")} litter, see
         <a href="munchkin-bernedoodle-size.html">how big a Munchkin Bernedoodle gets full
         grown</a>.</p>
     </div>
@@ -4324,7 +4546,10 @@ def build_pages():
        "Mira the health-tested Doberman dam, and our Doberman sire, with testing and "
        "records for each." if SHOW_DOBERMANS else
        "Meet the parents: Troy the Mini Multi Gen Bernedoodle and our AKC Cavalier "
-       "sire, with testing and records for each."),
+       "sire, with testing and records for each."
+       if ONLY_TROYS and [a["slug"] for a in listed_adults()] == ["troy", "bip-finch"] else
+       f"Meet the parents of our puppies, {_and(a['name'] for a in listed_adults())}, with testing "
+       "and records for each."),
       f"""<section style="padding-bottom:0"><div class="wrap">
   <p class="eyebrow">The parents</p>
   <h1>The parents, and what they are tested for</h1>
@@ -4360,8 +4585,11 @@ def build_pages():
   {img_tag('eden-02', cls='framed', alt='A Munchkin Bernedoodle puppy being held')}
 </div></section>""")
 
+    _dams = list(dict.fromkeys(l["dam"] for l in reversed(SHOWN_LITTERS or [M_LITTER])))
+    MOMS = ("their mom" if len(_dams) == 1 else "their moms") + ",\n      " + _and(
+        f'<a href="parents.html">{ADULTS[d]["name"]}</a>' for d in _dams)
     page("about.html", "About Hope and Joy | Bless Your Paws Puppies",
-      f"Two sisters raising {BREEDS_PHRASE}s in their northern Indiana home. Meet Hope and Joy and see how we raise our puppies.",
+      f"Two sisters raising {BREEDS_PHRASE + 's' if SHOW_DOBERMANS else PLURALS_TXT} in their northern Indiana home. Meet Hope and Joy and see how we raise our puppies.",
       f"""<section><div class="wrap">
   <div class="grid-2 narrow-left hic">
     <div class="col-title hic-head">
@@ -4408,8 +4636,7 @@ def build_pages():
     <p>They grow up in the room where we groom, so the blow dryer is an ordinary noise to
       them. The vacuum runs. There is usually music on. They have hard floors under their
       feet and time out on the deck, and grass comes a little later.</p>
-    <p>Before you decide, we would love for you to meet the puppies and their mom,
-      <a href="parents.html">Troy</a>, who lives here with us. Visits are by appointment,
+    <p>Before you decide, we would love for you to meet the puppies and {MOMS}{', who lives here with us' if _dams == ['troy'] else ''}. Visits are by appointment,
       and video calls work well for families further away.</p>
   </div>
 </div></section>
@@ -4455,6 +4682,15 @@ def build_pages():
                      + (''.join(f'<li>{i}</li>' for i in M_ONLY_KIT)
                         or '<li>The shared list above</li>') + '</ul></div>'
                      + dob_kit_col)
+    elif OTHER_BREEDS:
+        # Shared by every breed first, then what each adds. A breed whose list is still empty
+        # shows nothing, and nothing is then called shared.
+        kits = [b for b in ACTIVE_BREEDS if b["kit"]]
+        shared = [k for k in M_KIT if all(k in b["kit"] for b in ACTIVE_BREEDS)]
+        kit_cards = "".join(
+            f'<div><h3>{h}</h3><ul class="checklist">' + "".join(f"<li>{i}</li>" for i in items) + "</ul></div>"
+            for h, items in [("Every puppy", shared)]
+                + [(b["plural"], [k for k in b["kit"] if k not in shared]) for b in kits] if items)
     else:
         kit_cards = ('<div><h3>Every puppy goes home with</h3><ul class="checklist">'
                      + ''.join(f'<li>{i}</li>' for i in M_KIT) + '</ul></div>')
@@ -4468,7 +4704,7 @@ def build_pages():
        'Most families text a photo of the puppy they like. '
        '<a href="puppies.html">See who is available</a>.'),
       ("Meet the puppy", "malcolm-02" if SHOW_DOBERMANS else "jordan-02",
-       "We set up a visit or a video call so you can meet the puppy, their mom Troy, "
+       f"We set up a visit or a video call so you can meet the puppy, their mom{' Troy' if _dams == ['troy'] else ''}, "
        "and us. Ten minutes is usually enough to know. We would rather talk you out "
        "of the wrong puppy than sell you one.",
        "Visits are by appointment. Our exact location is shared once your visit is booked."),
@@ -4478,7 +4714,7 @@ def build_pages():
        "none of them is a surprise later.",
        "It takes a couple of minutes."),
       ("Reserve with a deposit", "caleb-01",
-       f"A ${DEPOSIT} deposit holds your puppy while they finish growing up with us. It "
+       f"A {SITE.deposit} deposit holds your puppy while they finish growing up with us. It "
        "applies to your balance, and it is transferable to another available puppy if "
        "your plans change.",
        'The deposit is non-refundable. You can move it to another available puppy.'),
@@ -4504,7 +4740,7 @@ def build_pages():
       for i, (title, stem, body, note) in enumerate(steps, 1))
 
     page("process.html", "How It Works | Bless Your Paws Puppies",
-      f"From first hello to go-home day: inquire, meet the puppy, reserve with a ${DEPOSIT} deposit, watch them grow, and take your puppy home.",
+      f"From first hello to go-home day: inquire, meet the puppy, reserve with a {SITE.deposit} deposit, watch them grow, and take your puppy home.",
       f"""<section style="padding-bottom:0"><div class="wrap">
   <p class="eyebrow">How it works</p>
   <h1>From first hello to go-home day</h1>
@@ -4524,7 +4760,7 @@ def build_pages():
   <h2 class="center">What comes home with your puppy</h2>
   <p class="lede center" style="max-width:56ch;margin:.5rem auto 2rem">{'Both litters leave' if SHOW_DOBERMANS else 'Every puppy leaves'}
     with their paperwork, their food, and something that smells like home.</p>
-  <div class="tri{'' if SHOW_DOBERMANS else ' one'}">
+  <div class="tri{' one' if kit_cards.count('<h3>') == 1 else ''}">
     {kit_cards}
   </div>
   <div class="section-cta">
@@ -4566,11 +4802,11 @@ def build_pages():
   </div>
   {img_tag('eden-03', cls='framed hic-photo', alt='A Munchkin Bernedoodle puppy')}
   <div class="hic-copy">
-    <p><strong>How do payments work?</strong> The ${DEPOSIT} deposit reserves your puppy
+    <p><strong>How do payments work?</strong> The {SITE.deposit} deposit reserves your puppy
       online and comes off the balance. The balance is due before or at pickup. The price
-      is {PRICE_TXT} plus sales tax, or {CASH_TXT} plus sales tax if you pay the whole
-      amount in cash, deposit included, which takes {CASH_OFF_TXT} off the fee.{PRICE_WHICH} We take card or cash, not
-      checks. <a href="munchkin-bernedoodle-price.html">See the full price breakdown</a>.</p>
+      is {SITE.price} plus sales tax, or {SITE.cash} plus sales tax if you pay the whole
+      amount in cash, deposit included, which takes {SITE.cash_off} off the fee.{SITE.which} We take card or cash, not
+      checks. <a href="munchkin-bernedoodle-price.html">See the {'full' if len(SITE_BREEDS) <= 1 else 'Munchkin Bernedoodle'} price breakdown</a>.</p>
     <p><strong>Can we visit first?</strong> Yes, and we encourage it. Video calls work
       well for families further away.</p>
     <p><strong>Do you deliver?</strong> Yes, through {FF_NAME}, a transport company near
@@ -4635,8 +4871,8 @@ def build_pages():
     # the colour is there because buyers remember "the blue merle girl" long before a name.
     APPLY_PUPPY_OPTIONS = "\n".join(
         f'      <option value="{nm}" data-slug="puppy-{sl}">{nm} &middot; '
-        f'{sx.lower()}, {cl.lower()}</option>'
-        for sl, nm, sx, cl, _ in list(MUNCHKINS) + D_LIST if sl not in SPOKEN_FOR)
+        f'{sx.lower()}, {cl.lower()}{", " + pup_breed(sl)["name"] if len(SITE_BREEDS) > 1 and sl in PUP else ""}</option>'
+        for sl, nm, sx, cl, _ in list(PUBLISHED) + D_LIST if sl not in SPOKEN_FOR)
 
     # How the family found us (2026-11-23 search review): every application so far arrived
     # as a direct visit, so no channel could be credited. Required, sent to Hope with the
@@ -4720,12 +4956,12 @@ def build_pages():
   <fieldset class="acks">
     <legend>Please read and check each one</legend>
     <label class="ack"><input type="checkbox" name="ack_deposit" value="yes" required>
-      <span>I understand the ${DEPOSIT} deposit is <strong>non-refundable</strong>. If I
+      <span>I understand the {SITE.deposit} deposit is <strong>non-refundable</strong>. If I
       change my mind about which puppy, it can be moved to another available puppy.</span></label>
     <label class="ack"><input type="checkbox" name="ack_price" value="yes" required>
-      <span>I understand the adoption fee is {PRICE_TXT}, that <strong>{IN_TAX_PCT} Indiana
-      sales tax is added</strong>, and that the {CASH_TXT} cash fee applies only when
-      the deposit and the balance are both paid in cash.{PRICE_WHICH}</span></label>
+      <span>I understand the adoption fee is {SITE.price}, that <strong>{IN_TAX_PCT} Indiana
+      sales tax is added</strong>, and that the {SITE.cash} cash fee applies only when
+      the deposit and the balance are both paid in cash.{SITE.which}</span></label>
     <label class="ack"><input type="checkbox" name="ack_home" value="yes" required>
       <span>I understand puppies go home at <strong>eight weeks or after</strong>, and that
       if a puppy is returned to us the purchase price is not refunded except where our
@@ -4746,15 +4982,18 @@ def build_pages():
     sale. Read them before you send a deposit, and ask us about anything in them.</p>
 </div></section>""")
 
+    # A breed that is coming is a waitlist choice before it is anything else on the site.
+    _wait = [b for b in BREEDS if b["status"] in ("active", "coming") and b["slug"] != "doberman-pinscher"]
+    WAIT_OPTIONS = "".join(f"\n        <option>{b['plural']}</option>" for b in _wait if b["slug"] != GUIDE_BREED)
     page("waitlist.html", "Join the Waitlist | Bless Your Paws Puppies",
-      "Join the waitlist to hear about new Munchkin Bernedoodle litters before they are listed. Waitlist families get first pick.",
+      f"Join the waitlist to hear about new {_and(b['name'] for b in _wait)} litters before they are listed. Waitlist families get first pick.",
       f"""<section><div class="wrap">
   <p class="eyebrow">The waitlist</p>
   <h1>Hear about litters first</h1>
   <div class="grid-2" style="align-items:start;margin-top:1.25rem">
   <div>
-    <p class="lede">Our litters tend to reserve quickly. One puppy from the current
-      litter went home to a waitlist family before it was ever listed publicly.</p>
+    <p class="lede">Our litters tend to reserve quickly. One puppy from {tied('''the current
+      litter''', T_OUR)} went home to a waitlist family before it was ever listed publicly.</p>
     <p>Joining costs nothing and commits you to nothing. When a new litter arrives,
       waitlist families hear first, in the order they joined, and get first chance to
       reserve.</p>
@@ -4780,8 +5019,8 @@ def build_pages():
     <div class="field"><label for="wline">Which puppies are you hoping for?</label>
       <select id="wline" name="line">
         <option>Munchkin Bernedoodles</option>
-{dob('        <option>Doberman Pinschers</option>')}
-        <option>Either, tell me about both</option>
+{dob('        <option>Doberman Pinschers</option>')}{WAIT_OPTIONS}
+        <option>{'Either, tell me about both' if len(_wait) + SHOW_DOBERMANS <= 2 else 'Any of them, tell me about each'}</option>
       </select></div>
     <div class="field"><label for="wwhen">When are you hoping to bring a puppy home?</label>
       <input id="wwhen" name="timing" placeholder="This year, next spring, whenever the right one comes"></div>
@@ -4794,8 +5033,11 @@ def build_pages():
 
     items = []
     for p in PUPPIES:
+        b = pup_breed(p["slug"])
+        if b["status"] != "active":
+            continue
         for stem in p["photos"]:
-            items.append((stem, p["name"], "munchkin", p["slug"]))
+            items.append((stem, p["name"], "munchkin" if b["slug"] == GUIDE_BREED else b["slug"], p["slug"]))
     for s, n, _, c, _ in D_LIST:
         for i in range(1, COUNTS[s] + 1):
             items.append((f"{s}-{i:02d}", n, "doberman", s))
@@ -4806,13 +5048,15 @@ def build_pages():
     GAL_SIZES = ("(max-width:573px) 94vw, (max-width:872px) 46vw, "
                  "(max-width:1170px) 30vw, (max-width:1468px) 23vw, "
                  "(max-width:1659px) 18vw, 296px")
-    gal = "\n".join(f'<a data-line="{line}" data-pup="{slug}" href="{"puppies.html" if slug not in PUP or slug in RETIRED else f"puppy-{slug}.html"}">'
+    gal = "\n".join(f'<a data-line="{line}" data-pup="{slug}" href="{"puppies.html" if slug not in PUP else listing(pup_breed(slug)) + ".html" if slug in RETIRED else f"puppy-{slug}.html"}">'
                     f'{img_tag(stem, alt=name, sizes=GAL_SIZES, lazy=(k>0), priority=(k==0))}</a>'
                     for k, (stem, name, line, slug) in enumerate(items))
     pup_opts = "\n".join(f'        <option value="{sl}">{nm}</option>'
-                         for sl, nm, *_ in list(MUNCHKINS) + D_LIST)
+                         for sl, nm, *_ in list(PUBLISHED) + D_LIST)
+    _lines = {line for _, _, line, _ in items}
+    _more = [b for b in OTHER_BREEDS if b["slug"] in _lines]
     page("gallery.html", "Photo Gallery | Bless Your Paws Puppies",
-      ("Photos of every Munchkin Bernedoodle puppy with us right now. Click any photo "
+      (f"Photos of every {BREEDS_PHRASE} puppy with us right now. Click any photo "
        "to go straight to that puppy and see what is still available."
        if not SHOW_DOBERMANS else
        "Photos of every Munchkin Bernedoodle and Doberman Pinscher puppy with us right "
@@ -4824,8 +5068,9 @@ def build_pages():
     photo to meet that puppy.</p>
   <div class="filter-row" style="margin-top:1.5rem">
     <button class="cur" data-line="all">All photos</button>
-{dob('    <button data-line="munchkin">Munchkin Bernedoodles</button>')}
-{dob('    <button data-line="doberman">Dobermans</button>')}
+{'    <button data-line="munchkin">Munchkin Bernedoodles</button>' if SHOW_DOBERMANS or (_more and "munchkin" in _lines) else ''}
+{dob('    <button data-line="doberman">Dobermans</button>')}{"".join(f'''
+    <button data-line="{b['slug']}">{b['plural']}</button>''' for b in _more)}
     <label class="filter-select">
       <span class="visually-hidden">Filter by puppy</span>
       <select id="pup-select">
@@ -4873,7 +5118,7 @@ def build_pages():
     # Formspree email in Hope's inbox and the PDF the family downloads.
     _noindex = '<meta name="robots" content="noindex, nofollow">\n'
     _sign_js = f'<script src="sign.js?v={V}" defer></script>\n'
-    _pups = list(MUNCHKINS) + list(D_LIST)
+    _pups = list(PUBLISHED) + list(D_LIST)
     def _status(slug):
         return ("Adopted" if slug in ADOPTED else "Reserved" if slug in RESERVED
                 else "Available")
@@ -5016,7 +5261,7 @@ def build_pages():
 </div></section>""")
 
     page("purchase-agreement.html", "Purchase Agreement | Bless Your Paws Puppies",
-      f"A plain summary of the agreement every family signs: the price, the ${DEPOSIT} "
+      f"A plain summary of the agreement every family signs: the price, the {SITE.deposit} "
       f"deposit, when puppies go home, our written health guarantee, and the return terms.",
       f"""<section><div class="wrap prose">
   <p class="eyebrow">Purchase agreement</p>
@@ -5031,8 +5276,8 @@ def build_pages():
     <li><strong>Your puppy.</strong> Name, sex, color, date of birth, microchip number,
       and both parents&rsquo; names.</li>
     <li><strong>The money.</strong> The adoption fee, {IN_TAX_PCT} Indiana sales tax, and
-      the full amount. The fee is {PRICE_TXT}, or {CASH_TXT} where the balance is
-      paid in cash. The ${DEPOSIT} deposit and the date it was paid, then the balance and
+      the full amount. The fee is {SITE.price}, or {SITE.cash} where the balance is
+      paid in cash. The {SITE.deposit} deposit and the date it was paid, then the balance and
       the date it was paid.</li>
     <li><strong>Signatures.</strong> Yours and ours, each dated.</li>
   </ul>
@@ -5042,11 +5287,11 @@ def build_pages():
 
   <h2 class="h3">Terms</h2>
   <ul>
-    <li><strong>Price and deposit.</strong> The purchase price is {PRICE_TXT}, or
-      {CASH_TXT} where the entire amount is paid in cash. The cash price needs both
+    <li><strong>Price and deposit.</strong> The purchase price is {SITE.price}, or
+      {SITE.cash} where the entire amount is paid in cash. The cash price needs both
       the deposit and the balance in cash: if any part of it is paid by card, the price is
-      {PRICE_TXT}. Sales tax is added.{PRICE_WHICH}
-      A ${DEPOSIT} deposit reserves the puppy and is applied to the balance. The balance
+      {SITE.price}. Sales tax is added.{SITE.which}
+      A {SITE.deposit} deposit reserves the puppy and is applied to the balance. The balance
       is due before or at pickup. We accept card or cash, not checks.</li>
     <li><strong>Deposit terms.</strong> The deposit is transferable to another
       available puppy if plans change. The deposit is non-refundable.</li>
@@ -5183,7 +5428,7 @@ def build_pages():
   <p>Questions in the meantime? Call or text Hope at <a href="{PHONE_HREF}">{PHONE_DISPLAY}</a>.</p>
   <div class="btn-row" style="justify-content:center">
     <a class="btn btn-primary" href="process.html">What happens next</a>
-    <a class="btn btn-ghost" href="puppies.html">See the litter</a>
+    <a class="btn btn-ghost" href="puppies.html">{'See the litter' if len(SITE_BREEDS) <= 1 else 'See our puppies'}</a>
   </div>
 </div></section>""", extra_head='<meta name="robots" content="noindex, nofollow">\n')
 
@@ -5195,12 +5440,16 @@ def build_pages():
         if slug in PUP:
             price = mon["price"]
         p_deposit, p_cash, p_taxed = mon["deposit"], mon["cash"], mon["taxed"]
-        # Hope raises the Munchkin Bernedoodles, Joy the Dobermans. A buyer asking
-        # about one of Joy's puppies was being told to call Hope.
-        is_munchkin = breed.startswith('Munchkin')
-        owner = "Hope" if is_munchkin else "Joy"
-        owner_href = PHONE_HREF if is_munchkin else JOY_PHONE_HREF
-        owner_phone = PHONE_DISPLAY if is_munchkin else JOY_PHONE_DISPLAY
+        # The breed says which sister to call. A buyer asking about one of Joy's puppies
+        # was being told to call Hope. Hope answers for a breed that names nobody.
+        b = pup_breed(slug) if slug in PUP else BREED["doberman-pinscher"]
+        guides = b["guides"]
+        joys = b["contact"] == "joy"
+        owner = "Joy" if joys else "Hope"
+        owner_href = JOY_PHONE_HREF if joys else PHONE_HREF
+        owner_phone = JOY_PHONE_DISPLAY if joys else PHONE_DISPLAY
+        # Where "see all puppies" goes: /puppies, or the page of a breed listed on its own.
+        listed = listing(b) if b in OTHER_BREEDS else "puppies"
         # Spoken for, but still here: she goes home with her littermates. Nothing on the
         # page invites a deposit, and nothing claims she has already left.
         if slug in ADOPTED:
@@ -5217,7 +5466,7 @@ def build_pages():
               'site so you can see the whole litter, not because '
               f'{subj.lower()} is available.</p>'
               f'<p class="fine">Hoping for one like {obj}? '
-              '<a href="puppies.html">See who is available</a> or '
+              f'<a href="{listed}.html">See who is available</a> or '
               '<a href="waitlist.html">join the waitlist</a> for a future litter.</p>'
               '</div>')
         elif slug in RESERVED:
@@ -5233,15 +5482,15 @@ def build_pages():
               f'<p class="fine balance-note">Reserved {name}? '
               f'<a class="pay-link" rel="nofollow" href="{pay_href(slug, "balance")}">Pay your balance</a>.</p>'
               f'<p class="fine">Hoping for one like {obj}? '
-              '<a href="puppies.html">See who is available</a> or '
+              f'<a href="{listed}.html">See who is available</a> or '
               '<a href="waitlist.html">join the waitlist</a> for a future litter.</p>'
               '</div>')
         else:
             reserve_block = f'''<div class="reserve">
         <h2 class="h3">Reserve {name}</h2>
         <p class="terms">A ${p_deposit} deposit holds {him}. ${price:,} plus sales tax,
-          or ${p_cash:,} plus sales tax paid entirely in cash.
-          <a href="munchkin-bernedoodle-price.html">What the price covers</a>.</p>
+          or ${p_cash:,} plus sales tax paid entirely in cash.{f'''
+          <a href="{guides.get("price", "munchkin-bernedoodle-price")}.html">What the price covers</a>.''' if "price" in guides or slug not in PUP else ""}</p>
         <div class="apply-gate">
           <a class="btn btn-primary" href="apply.html?puppy={name}">Apply to reserve {name}</a>
         </div>
@@ -5292,13 +5541,11 @@ def build_pages():
             f'aria-label="Photo {k+1}"><img src="img/r/{i}-320.webp'
             f'{asset_v(f"img/r/{i}-320.webp")}" alt="" '
             f'loading="lazy"></button>' for k, i in enumerate(order)])
-        sibs = ([m for m in MUNCHKINS if PUP[m[0]]["litter"] == PUP[slug]["litter"]]
-                if breed.startswith("Munchkin") else DOBERMANS)
+        sibs = litter_puppies(LITTER[PUP[slug]["litter"]]) if slug in PUP else DOBERMANS
         sib = " &middot; ".join(f'<a href="puppy-{s}.html">{n}</a>'
                                for s, n, *_ in sibs if s != slug)
         # with one breed the litter page is puppies.html, so the crumb points there
-        breed_page = ('munchkin-bernedoodles' if (is_munchkin and SHOW_DOBERMANS)
-                      else 'puppies' if is_munchkin else 'dobermans')
+        breed_page = listing(b)
         # The structured data is the machine-readable copy of the same claim, and it was
         # still saying InStock, "available now" and $2,000 for an adopted puppy long after
         # the visible page stopped. Google reads this for rich results, so it is the one
@@ -5309,8 +5556,10 @@ def build_pages():
         # both built from this. While the breed page and the puppies page are the same URL
         # there is only one crumb, because two links to one destination is not a level.
         crumbs = [("Available puppies", "puppies.html")]
-        if breed_page != "puppies":
-            crumbs.append((f"{breed}s", f"{breed_page}.html"))
+        if b in OTHER_BREEDS:
+            crumbs = [(b["plural"], f"{breed_page}.html")]   # /puppies does not list this breed
+        elif breed_page != "puppies":
+            crumbs.append((b["plural"], f"{breed_page}.html"))
         crumb_html = " /\n    ".join(f'<a href="{href}">{label}</a>'
                                      for label, href in crumbs)
         # Home is included though it is not in the visible trail, which is both standard
@@ -5323,11 +5572,11 @@ def build_pages():
                 for i, (label, href) in enumerate(crumb_items)]})
         ld = json.dumps({"@context": "https://schema.org", "@type": "Product",
             "name": f"{name}, {breed} puppy", "image": f"{BASE}/img/puppies/{page_lead(slug)}.jpg",
-            "description": (f"{name} is a {colour.lower()} {breed} puppy from our litter, "
+            "description": (f"{name} is {a_an(colour.lower())} {breed} puppy from our litter, "
                             f"already adopted." if adopted else
-                            f"{name} is a {colour.lower()} {breed} puppy from our litter, "
+                            f"{name} is {a_an(colour.lower())} {breed} puppy from our litter, "
                             f"reserved by a family." if reserved else
-                            f"{name} is a {colour.lower()} {breed} puppy, available now."),
+                            f"{name} is {a_an(colour.lower())} {breed} puppy, available now."),
             "offers": {"@type": "Offer", "priceCurrency": "USD", "price": str(price),
                        "seller": {"@id": f"{BASE}/#business"},
                        "availability": ("https://schema.org/SoldOut" if adopted
@@ -5337,13 +5586,13 @@ def build_pages():
           # an adopted puppy's description must not advertise a price or a deposit: that
           # is the line search engines and link previews show, so it is the one place a
           # sold puppy most easily looks available
-          (f"{name} is a {colour.lower()} {breed} puppy from our litter, already adopted, "
+          (f"{name} is {a_an(colour.lower())} {breed} puppy from our litter, already adopted, "
            f"and here so you can see the whole litter."
            if slug in ADOPTED else
-           f"{name} is a {colour.lower()} {breed} puppy from our litter, reserved by a family, "
+           f"{name} is {a_an(colour.lower())} {breed} puppy from our litter, reserved by a family, "
            f"and here so you can see the whole litter."
            if slug in RESERVED else
-           f"{name} is a {colour.lower()} {breed} puppy. ${price:,} with a ${p_deposit} deposit to reserve. Family-raised in northern Indiana."),
+           f"{name} is {a_an(colour.lower())} {breed} puppy. ${price:,} with a ${p_deposit} deposit to reserve. Family-raised in northern Indiana."),
           f"""<section><div class="wrap">
   <p class="eyebrow">{crumb_html}</p>
   <div class="puppy-top">
@@ -5360,7 +5609,7 @@ def build_pages():
     </div>
     <div class="puppy-info">
       <div class="name-row"><h1>{name}</h1>{'<span class="status status-adopted">Adopted!</span>' if slug in ADOPTED else '<span class="status status-reserved">Reserved</span>' if slug in RESERVED else f'<span class="price">${price:,}</span>'}</div>
-      <p class="lede">{sex} &middot; {colour} &middot; {('<a href="what-is-a-munchkin-bernedoodle.html">' + breed + '</a>') if breed.startswith("Munchkin") else breed}</p>
+      <p class="lede">{sex} &middot; {colour} &middot; {f'<a href="{guides["about"]}.html">{breed}</a>' if "about" in guides else breed}</p>
       <ul class="facts">
         <li><span class="k">Status</span><span class="v">{'Adopted!' if slug in ADOPTED else 'Reserved' if slug in RESERVED else 'Available'}</span></li>
         <li><span class="k">Sex</span><span class="v">{sex}</span></li>
@@ -5369,13 +5618,13 @@ def build_pages():
         <li><span class="k">Can go home</span><span class="v">{home}</span></li>
 {extra_facts}
       </ul>
-      {f'<p class="fine">{size_note(LITTER[PUP[slug]["litter"]]) if slug in PUP else SIZE_NOTE}</p>' if breed.startswith("Munchkin") else ''}
+      {f'<p class="fine">{size_note(LITTER[PUP[slug]["litter"]])}</p>' if slug in PUP else ''}
       {f'<p><strong>{note}</strong></p>' if note else ''}
       {reserve_block}
     </div>
     <div class="puppy-about">
       <h3>About {name}</h3>
-      <p>{name} is a {colour.lower()} {sex.lower()} growing up in the house, handled
+      <p>{name} is {a_an(colour.lower())} {sex.lower()} growing up in the house, handled
         every day, around nieces and nephews and other dogs, with early neurological
         stimulation
         from the first weeks. Ask us anything about {him}; we are happy to send more
@@ -5395,14 +5644,15 @@ def build_pages():
 
 <section><div class="wrap">
   <div class="grid-2" style="align-items:start">
-    <div>
+{f'''    <div>
       <h2>What comes home with {name}</h2>
       <ul class="checklist">{''.join(f'<li>{i}</li>' for i in kit)}</ul>
     </div>
+''' if kit else ''}\
     <div>
       <h2>{name}'s littermates</h2>
       <p>{sib}</p>
-      <div class="btn-row"><a class="btn btn-ghost" href="puppies.html">See all puppies</a></div>
+      <div class="btn-row"><a class="btn btn-ghost" href="{listed}.html">See all puppies</a></div>
     </div>
   </div>
 </div></section>""",
@@ -5410,22 +5660,15 @@ def build_pages():
                       f'<script type="application/ld+json">{crumb_ld}</script>\n'),
           og_image=f"img/puppies/{page_lead(slug)}.jpg")
 
-    # No "(draft)": the figure is confirmed copy, not a placeholder. SIZE_DRAFT was
-    # emptied then and this second copy was missed, which is why it was still live.
-    # "Expected adult size" already tells the reader it is a projection.
-    m_facts = ('        <li><span class="k">Expected adult size</span>'
-               f'<span class="v">{M_SIZE}</span></li>')
     d_facts = ('        <li><span class="k">Registration</span><span class="v">AKC</span></li>\n'
                '        <li><span class="k">Breeding rights</span><span class="v">$500 extra</span></li>')
-    for s, n, x, c, note in MUNCHKINS:
+    for s, n, x, c, note in PUBLISHED:
         lt = LITTER[PUP[s]["litter"]]
-        lt_facts = ('        <li><span class="k">Expected adult size</span>'
-                    f'<span class="v">{lt["size"]}</span></li>')
-        puppy_page(s, n, x, c, note, lt["price"], "Munchkin Bernedoodle", _fmt_date(lt["born"]),
+        puppy_page(s, n, x, c, note, lt["price"], breed_of(lt)["name"], _fmt_date(lt["born"]),
                    # an adopted or reserved puppy keeps the date: "Ready now" reads as an
                    # offer, and the repo rule is that copy never says whether she is home
                    _fmt_date(lt["home"]) if s in SPOKEN_FOR else home_value(lt["home"]),
-                   M_KIT, litter_parents(lt), lt_facts)
+                   breed_of(lt)["kit"], litter_parents(lt), size_fact(lt))
     for s, n, x, c, note in D_LIST:
         puppy_page(s, n, x, c, note, D_PRICE, "Doberman Pinscher", D_BORN, D_HOME,
                    D_KIT, D_PARENTS, d_facts)
@@ -5487,7 +5730,9 @@ def build_retired():
     head = open("_redirects", encoding="utf-8").read().split(REDIRECTS_MARK)[0].rstrip("\n") + "\n"
     lines = []
     for slug in sorted(RETIRED):
-        lines += [f"/puppy-{slug}      /puppies  301", f"/puppy-{slug}.html /puppies  301"]
+        b = pup_breed(slug)
+        to = listing(b) if b["status"] == "active" else "puppies"
+        lines += [f"/puppy-{slug}      /{to}  301", f"/puppy-{slug}.html /{to}  301"]
         if os.path.exists(f"puppy-{slug}.html"):
             os.remove(f"puppy-{slug}.html")
     # Every generated page answers at its clean path, and its old .html address 301s there
@@ -5511,12 +5756,12 @@ def build_prices():
     publishes are listed; anything else is refused at checkout. No buyer data, ever.
     """
     pups = {}
-    for slug, name, _sex, _color, _note in MUNCHKINS:
+    for slug, name, _sex, _color, _note in PUBLISHED:
         mon = puppy_money(slug)
         price_c, dep_c = mon["price"] * 100, mon["deposit"] * 100
         tax_c = round(price_c * IN_TAX_RATE)
         assert price_c + tax_c == round(mon["taxed"] * 100), slug
-        pups[slug] = {"name": name, "status": PUP[slug]["status"], "breed": "Munchkin Bernedoodle",
+        pups[slug] = {"name": name, "status": PUP[slug]["status"], "breed": pup_breed(slug)["name"],
                       "page": f"/puppy-{slug}", "price": price_c, "tax": tax_c, "deposit": dep_c}
     doc = {"note": "Generated by scripts/scaffold.py. Do not edit.", "tax_label": f"Indiana sales tax ({IN_TAX_PCT})",
            "puppies": pups}
