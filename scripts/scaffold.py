@@ -15,7 +15,7 @@ import functools, glob, hashlib, json, os, re
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 os.chdir(ROOT)
 
-V = 198
+V = 199
 # The live host. GitHub Pages was disabled on 2026-08-26 and BASE was left pointing at it,
 # which 404'd every canonical, the whole sitemap, the share links and og:image: a texted
 # link showed no card at all and the messaging app scraped a transparent logo instead.
@@ -1052,8 +1052,15 @@ a.packet-link:hover .packet{border-color:var(--sage-deep)}
 .facts{list-style:none;margin:0 0 1.25rem;padding:0;border-top:1px solid var(--rule)}
 .facts li{display:flex;justify-content:space-between;gap:1rem;padding:.6rem 0;
   border-bottom:1px solid var(--rule);font-size:.97rem}
-/* the price lines under the breed guide's available puppies: a reading width, not the row */
-.facts.guide-price{max-width:34rem;margin:1.75rem 0 .75rem}
+/* The price lines with the breed guide's available puppies. They are the last item in the
+   card grid, so they take the empty tracks to the right of the cards (Alex, 2026-12-25)
+   and drop to a row of their own only when the last row of cards is full. `beside` is the
+   four-column row and `beside-2` the two-column one, set from the number of open puppies. */
+.guide-price{grid-column:1/-1;max-width:34rem;width:100%}
+.guide-price .facts{margin:0 0 .75rem}
+@media (min-width:1100px){.guide-price.beside{grid-column:auto}
+  .guide-price.beside.wide{grid-column:span 2;max-width:none}}
+@media (min-width:700px) and (max-width:1099px){.guide-price.beside-2{grid-column:auto}}
 a[href^="mailto:"]{overflow-wrap:anywhere}
 .foot-grid>*,.foot-top>*{min-width:0}
 
@@ -1255,7 +1262,7 @@ a[href^="mailto:"]{overflow-wrap:anywhere}
 .share-row a:hover,.share-row button:hover{color:var(--paper);
   background:var(--forest);border-color:var(--forest)}
 
-/* ---------- let's chat launcher ---------- */
+/* ---------- contact launcher ---------- */
 .chat-fab{position:fixed;right:18px;bottom:18px;z-index:60;display:inline-flex;
   align-items:center;gap:.5rem;background:var(--forest);color:var(--paper);
   border:none;border-radius:999px;padding:.8rem 1.25rem;font:inherit;font-weight:700;
@@ -2128,15 +2135,15 @@ JS = """// Bless Your Paws Puppies - v2
     applyFilters();
   }
 
-  // ---- let's chat launcher, on every page
+  // ---- contact launcher, on every page
   /* a page that already carries the inquiry form does not need a launcher for it,
      and on a phone the fixed button lands squarely on top of a form field. */
   if (!document.querySelector('form[data-guard], form[data-sign]')) {
   var fab = document.createElement('button');
   fab.className = 'chat-fab';
   fab.setAttribute('aria-expanded','false');
-  fab.setAttribute('aria-label', 'Chat with us');
-  fab.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg><span class="fab-label">Let\\u2019s Chat</span>';
+  fab.setAttribute('aria-label', 'Contact us');
+  fab.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg><span class="fab-label">Contact Us</span>';
   var panel = document.createElement('div');
   panel.className = 'chat-panel';
   panel.innerHTML = '<h3>Talk puppies with us</h3>'
@@ -4441,11 +4448,13 @@ def build_pages():
       <a class="btn btn-ghost" href="waitlist.html">Join the waitlist</a>
     </div>
   </div>
-  <div class="pgrid cols-4" style="margin-top:1.5rem">{guide_open_cards}</div>
-  <ul class="facts guide-price">
+  <div class="pgrid cols-4" style="margin-top:1.5rem">{guide_open_cards}
+  <div class="guide-price{' beside' if len(M_OPEN) % 4 else ''}{' beside-2' if len(M_OPEN) % 2 else ''}{' wide' if len(M_OPEN) % 4 in (1, 2) else ''}">
+  <ul class="facts">
         {PRICE_FACTS}
   </ul>
   <p class="fine"><a href="munchkin-bernedoodle-price.html">What the price covers</a> and <a href="puppies.html">{'the whole litter' if len(M_SHOWN) <= 1 else 'every puppy with us'}</a>.</p>
+  </div></div>
 </div></section>""" if M_OPEN else f"""<section class="band-pink" id="available"><div class="wrap center">
   <p class="eyebrow">The next litter</p>
   <h2>Every puppy in our current {'litter' if len(M_SHOWN) <= 1 else 'litters'} has found a family</h2>
