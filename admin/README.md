@@ -62,7 +62,5 @@ live database already has records, and must never be forced once an owner has sa
 
 ## Pending
 
-- [ ] Turn on self-publishing. Cloudflare schedules nothing until the account has a workers.dev name (error
-      10063, 2026-12-25). Then read the waiting changes, set `AUTO_PUBLISH` to `on`, and deploy.
 - [ ] Invite Joy when Alex supplies her address, in Settings and in the Access policy.
 - [ ] Add a video on a real iPhone. It is proven in Chrome on a computer only.

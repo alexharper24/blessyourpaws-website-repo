@@ -16,6 +16,7 @@
 //   POST /api/publish                     publish
 //   POST /api/undo                        { file, key } put one record back to the site's copy
 //   GET  /api/status                      whether saves are waiting, going or on the site
+//   GET  /api/today                       the latest saves, for the Today screen
 //   GET  /api/history                     publishes and recent edits
 //   GET|POST /api/people                  invited people (admin only)
 //
@@ -25,6 +26,7 @@ import * as S from './store.js';
 import { pending, publish, undo, history } from './publish.js';
 import { photoUrls } from './uploads.js';
 import { autoOn, publishStatus } from './autopublish.js';
+import { todayData } from './today.js';
 import { HttpError, json } from './http.js';
 
 async function body(request) {
@@ -108,6 +110,7 @@ export async function handleApi(request, env, url, who) {
       return json(r, r.ok || r.notSetUp ? 200 : 500);
     }
     if (what === 'status') return json(await publishStatus(env));
+    if (what === 'today') return json(await todayData(env));
     if (what === 'history') return json(await history(env));
     if (what === 'people') {
       admin(who);

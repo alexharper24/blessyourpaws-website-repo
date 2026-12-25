@@ -22,11 +22,8 @@ stages:
   - {id: A, status: live, on: 2026-12-25, commit: 24e12d4, what: "New look, puppies and litters on one page, puppy, litter and parent panels, a warning before typed work is lost"}
   - {id: B, status: live, on: 2026-12-25, commit: 24e12d4, what: "Add a puppy with a new litter, mom or dad over the form, expected litters, record the birth, name the puppies"}
   - {id: C, status: live, on: 2026-12-25, commit: 24e12d4, what: "Breeds and Settings. Havapoo is still hidden"}
-  - {id: D, status: partly live, what: "Live: Today, photo tools, video, live check code. Off: publishing by itself (AUTO_PUBLISH is off)"}
+  - {id: D, status: live, on: 2026-12-25, what: "Today, photo tools, video, the live check and publishing by itself"}
   - {id: migration-003, status: done, on: 2026-12-25, what: "Five new empty tables on the live database. Backed up, rehearsed twice, applied, read back, live matches all five files"}
-open:
-  - {id: cron, blocked_on: alex, what: "Cloudflare schedules nothing until the account has a workers.dev name (error 10063). The deploy itself worked"}
-  - {id: auto-on, blocked_on: cron, what: "Read the live waiting changes, set AUTO_PUBLISH to on, deploy, and change the sending section of docs/editor-guide.md"}
 ---
 
 # Editor version 2, build log
@@ -101,6 +98,14 @@ the data before the branch, and Undo wrote without checking that the puppy had n
 were wrong words on the status line, one database query per photo, a refusal that never counted as a
 failure, and videos with a frozen ending. `admin/autopublish.test.mjs` has 50 checks now, and the photo
 test counts database queries.
+
+**Today, redrawn.** Alex chose the version made for one kennel over a copy of Teapup's (2026-12-25), because
+with one litter most of Teapup's panels are empty on an ordinary day. `public/lately.js` turns the audit
+into words and `today.test.mjs` checks it. On a computer the list of days stops where the screen does.
+
+**The workers.dev name.** Cloudflare named the account `bless-your-paws-puppies` by itself, most likely when
+its Workers pages were opened in the dashboard. Alex chose to keep it. Nothing is served there, because
+`workers_dev` and `preview_urls` are off for both Workers.
 
 **Wording, approved by Alex on 2026-12-25.** The price page and the colors page said every puppy in the
 litter is the same price. Both now say "Each puppy's price is on its own page." No other page says it.

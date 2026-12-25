@@ -4,13 +4,16 @@ Go to **admin.blessyourpawspuppies.com** on your phone or computer and tap **Goo
 with your Gmail account. If that ever gives you trouble, type your email address instead and you
 get a code by email. You stay signed in for 30 days.
 
-On a phone, tap **Menu** at the top to move around. It opens on **Today**, which lists only things
-that need you, such as a puppy with no photo.
+On a phone, tap **Menu** at the top to move around. It opens on **Today**, which shows the
+puppies still looking for a home, the whole litter, what is coming up and the last few things that
+happened. Tap any puppy to open it.
 
 ## Sending your changes to the site
 
-Saving keeps your work here. To put it on the site, open **Changes** at the bottom of the menu and
-tap **Send now**. The site updates in about two minutes.
+Saving is all you have to do. About two minutes after your last save, your changes go to the site by
+themselves, and the site shows them a minute or two later. If you keep working, they go at least every
+ten minutes or so. To send them right away, open **Changes** at the bottom of the menu and tap
+**Send now**.
 
 **Changes** lists everything waiting, and **Undo** beside a line puts that one thing back to how it is
 on the site now. The line above the Changes button tells you whether anything is waiting.
@@ -23,8 +26,7 @@ A family who pays the deposit or the full price online does this for you. The pu
 site within a few minutes and you get an email. You have nothing to send.
 
 For a payment by phone or in cash, open **Puppies and litters** and tap **Reserve** or **Adopted** on
-the puppy's card. If you tapped the wrong one, tap **Undo** in the message that comes up. Then send
-your changes.
+the puppy's card. If you tapped the wrong one, tap **Undo** in the message that comes up.
 
 **Copy who is left** gives you a short list of the puppies still for sale, ready to paste in a text.
 
@@ -46,7 +48,7 @@ A puppy shows on the site once it has a photo and a color.
 1. Tap **Start a litter**, pick the mom and dad, and enter the due date. Only you see it.
 2. When they arrive, tap **Record the birth** and enter the date and how many boys and girls.
 3. Name the puppies, or leave names empty and they are saved as "Boy 1" and "Girl 1" for now.
-4. Add a photo to each puppy, then send your changes.
+4. Add a photo to each puppy.
 
 ## Photos
 
@@ -85,7 +87,7 @@ editor tells you what it still needs before it can go on.
 
 ## When every puppy in a litter is adopted
 
-Open the litter and tap **Move to past litters**, then send your changes. The puppies' own pages come
+Open the litter and tap **Move to past litters**. The puppies' own pages come
 off the site and their photos stay in the gallery.
 
 ## Reviews

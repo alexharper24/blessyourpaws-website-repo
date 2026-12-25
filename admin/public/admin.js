@@ -2,16 +2,17 @@
 // panels.js, photographs in photos.js, and how a panel opens, closes and asks in ui.js.
 
 import {
-  $, $$, api, ask, box, cash, closeAll, day, esc, fld, isOpen, onBack, open, plural, post, saving, tag, toast, usd, values,
-} from './ui.js?v=5';
-import { pic } from './photos.js?v=5';
+  $, $$, api, ask, box, cash, closeAll, day, esc, fld, isOpen, onBack, open, plural, post, saving, tag, toast, todayHere, usd, values,
+} from './ui.js?v=6';
+import { pic } from './photos.js?v=6';
 import {
   breedOf, breedRec, cashOf, cover, docs, g, kids, litter, litters, load, nameOf, next, pair, parents, priceOf, puppy, ready, review, waitOf,
-} from './state.js?v=5';
+} from './state.js?v=6';
 import {
   addPuppy, changes, editBreed, editLitter, editParent, editPuppy, editReview, namePuppies, newLitter, onRender, openRecord, recordBirth, saved, thumb,
-} from './panels.js?v=5';
-import { factOf, parentWaits } from './rules.js?v=5';
+} from './panels.js?v=6';
+import { daysBetween, factOf, parentWaits, plusDays } from './rules.js?v=6';
+import { few, lately, statusMove } from './lately.js?v=6';
 
 let view = 'today'; let filter = 'all';
 const openPast = new Set();
@@ -88,22 +89,90 @@ async function copyLeft() {
 }
 
 // ---- Today ---------------------------------------------------------------------------------
-function todayView() {
-  const need = [];
-  const add = (t, p, b) => need.push(`<div class="li"><div class="txt"><b>${esc(t)}</b><p>${esc(p)}</p></div>${b}</div>`);
-  litters('expecting').forEach((l) => add(`${pair(l.doc)}’s litter is due ${day(l.doc.due)}`, 'Record the birth when the puppies arrive.', btn('Record the birth', 'birth', l.key, 's p')));
-  litters('current').filter((l) => !kids(l.key).length).forEach((l) => add(`${pair(l.doc)}’s litter has no puppies yet`, 'Name them, and add photos as you take them.', btn('Name the puppies', 'name', l.key, 's p')));
-  g.S.puppies.filter((p) => active(p) && p.doc.status !== 'adopted' && waitOf(p.doc)).forEach((p) => add(p.doc.name, `${waitOf(p.doc)}.`, btn('Open', 'puppy', p.key, 's')));
-  litters('current').filter((l) => kids(l.key).length && kids(l.key).every((p) => p.doc.status === 'adopted'))
-    .forEach((l) => add(`Every puppy in ${pair(l.doc)}’s litter is adopted`, 'You can move it to past litters. The photos stay in the gallery.', btn('Open the litter', 'litter', l.key, 's')));
-  g.S.adults.filter((a) => a.doc.status === 'active' && parentWaits(a.doc).length).forEach((a) => add(a.doc.name, `Not on the parents page until there is ${parentWaits(a.doc).join(' and ')}.`, btn('Open', 'parent', a.key, 's')));
-  const sale = forSale('available');
-  const tiles = [[sale.length, 'Available'], [forSale('reserved').length, 'Reserved'], [litters('expecting').length, 'Litters expected'], [forSale('adopted').length, 'Adopted']];
-  return head('Today', 'What needs doing, and who is still for sale.', btn('Start a litter', 'newlitter') + btn('Add a puppy', 'add', '', 'p'))
-    + `<div class="tiles">${tiles.map(([n, t]) => `<a class="tile" href="#puppies" data-go="puppies"><b>${n}</b>${t}</a>`).join('')}</div>
-    <div class="two"><section class="panel"><div class="strip"><h3>Needs doing</h3></div>${need.join('') || '<p class="empty">Nothing needs doing.</p>'}</section>
-    <section class="panel"><div class="strip"><h3>Still for sale</h3>${btn('Copy who is left', 'copy', '', 's')}</div>${sale.map((p) => `<div class="li">${thumb(p.doc)}<div class="txt"><b>${esc(p.doc.name)}</b><p>${usd(priceOf(p.doc))}, ${usd(cashOf(p.doc))} cash</p></div>${btn('Edit', 'puppy', p.key, 's', `aria-label="Edit ${esc(p.doc.name)}"`)}</div>`).join('') || '<p class="empty">No puppies for sale.</p>'}</section></div>`;
+// Made for one kennel with quiet stretches (Alex, 2026-12-25): the puppies still here first, then
+// the whole litter, what is coming up, and the last things that happened, however long ago.
+const FIRST_PHOTOS = 35;   // days old when a litter is ready for its first photos
+const dayHere = (iso) => { const d = new Date(iso); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
+const longDay = (iso, more = {}) => new Date(`${iso}T12:00:00`).toLocaleDateString('en-US', { month: 'long', day: 'numeric', ...more });
+const agoWords = (iso) => { const n = daysBetween(iso, todayHere()); return n <= 0 ? 'today' : n === 1 ? 'yesterday' : n < 14 ? `${n} days ago` : n < 60 ? `${Math.floor(n / 7)} weeks ago` : longDay(iso, { year: 'numeric' }); };
+const ageWords = (born) => { const n = Math.max(0, daysBetween(born, todayHere())); return `${n < 14 ? plural(n, 'day') : plural(Math.floor(n / 7), 'week')} old`; };
+const face = (p, cls = '') => { const c = cover(p.doc); return c ? pic(c, { cls, at: p.doc.focus?.[c] }) : `<i class="${cls}"></i>`; };
+const block = (t, more, body, cls = '') => `<section class="panel ${cls}"><div class="strip"><h3>${t}</h3>${more}</div>${body}</section>`;
+
+/** The puppies still here, large, with the one-tap jobs. */
+function homeCard(p, seen) {
+  const d = p.doc; const id = esc(p.key); const c = cover(d); const wait = waitOf(d); const l = litter(d.litter).doc;
+  const st = (s, t, cls = '') => `<button type="button" class="btn s ${cls}" data-st="${s}" data-id="${id}" data-f="st:${s}:${id}">${t}</button>`;
+  const taken = d.status === 'reserved' && seen.rows.find((r) => r.file === 'puppies' && r.key === p.key && statusMove(r.detail)?.[1] === 'reserved');
+  const lines = wait ? `<span class="wait">${wait}</span>`
+    : d.status === 'reserved' ? `<b>Reserved${taken ? ` ${agoWords(dayHere(taken.at))}` : ''}</b>${taken?.paid ? ', paid online' : ''}<br>${l.home <= todayHere() ? 'Can go home now' : `Can go home ${longDay(l.home)}`}`
+      : `<b>${ageWords(l.born)}</b>, ${usd(priceOf(d))} or ${usd(cashOf(d))} cash${seen.photos[p.key] ? `<br>New photos ${agoWords(dayHere(seen.photos[p.key]))}` : ''}`;
+  return `<article class="hm"><button type="button" class="ph" data-a="puppy" data-id="${id}" data-f="ph:${id}" aria-label="Edit ${esc(d.name)}">${c ? pic(c, { w: 640, at: d.focus?.[c] }) : '<span class="none">Add photos</span>'}${d.status === 'reserved' ? tag('reserved') : ''}</button>
+    <div class="hb"><h3>${esc(d.name)}</h3><p>${lines}</p><div class="row">${d.status === 'reserved' ? st('adopted', 'Adopted', 'p') : st('reserved', 'Reserve') + st('adopted', 'Adopted')}${btn('Edit', 'puppy', p.key, 's')}</div></div></article>`;
 }
+/** Every date and job ahead, the ones for now first. */
+function comingUp() {
+  const now = []; const later = []; const t = todayHere();
+  const li = (when, text, b = '') => `<li><b>${when}</b><span>${esc(text)}</span>${b}</li>`;
+  const short = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  litters('expecting').forEach((l) => {
+    const b = btn('Record the birth', 'birth', l.key, 's p'); const who = `${pair(l.doc)}\u2019s litter`;
+    if (l.doc.due < t) now.push(li('Now', `${who} was due ${short(l.doc.due)}`, b)); else later.push([l.doc.due, li(short(l.doc.due), `${who} is due`, b)]);
+  });
+  litters('current').forEach((l) => {
+    const all = kids(l.key); const who = `${pair(l.doc)}\u2019s litter`;
+    if (!all.length) now.push(li('Now', `Name the puppies in ${who}`, btn('Name them', 'name', l.key, 's p')));
+    else if (all.every((p) => p.doc.status === 'adopted')) now.push(li('Now', `Every puppy in ${who} is adopted. You can move it to past litters.`, btn('Open the litter', 'litter', l.key, 's')));
+    const first = plusDays(l.doc.born, FIRST_PHOTOS);
+    if (first > t && (!all.length || all.some((p) => !cover(p.doc)))) later.push([first, li(short(first), `First photos, ${who} turns 5 weeks old`)]);
+    const bare = all.filter((p) => !cover(p.doc) && p.doc.status !== 'adopted');
+    if (first <= t && bare.length) now.push(li('Now', `${few(bare.map((p) => p.doc.name))} ${bare.length > 1 ? 'need photos' : 'needs a photo'} to be on the site`, bare.length > 1 ? btn('Open the litter', 'litter', l.key, 's') : btn('Add photos', 'puppy', bare[0].key, 's p')));
+    if (l.doc.home > t && !all.every((p) => all.length && p.doc.status === 'adopted')) later.push([l.doc.home, li(short(l.doc.home), `${who} can go home`)]);
+  });
+  g.S.adults.filter((a) => a.doc.status === 'active' && parentWaits(a.doc).length).forEach((a) => now.push(li('Now', `${a.doc.name} is not on the parents page until there is ${parentWaits(a.doc).join(' and ')}`, btn('Open', 'parent', a.key, 's'))));
+  const rows = [...now, ...later.sort((a, b) => a[0].localeCompare(b[0])).map((x) => x[1])];
+  return rows.length ? `<ul class="dates">${rows.join('')}</ul>` : '<p class="empty">No litters on the way. When a mom is expecting, start her litter and the dates show here.</p>';
+}
+function litterFaces(l) {
+  const all = kids(l.key); const gone = all.filter((p) => p.doc.status === 'adopted').length;
+  return block(`${esc(pair(l.doc))}\u2019s litter`, `<span class="note">${gone} of ${all.length} adopted</span>`,
+    `<div class="faces">${[...all].sort((a, b) => (a.doc.status === 'adopted') - (b.doc.status === 'adopted')).map((p) => `<button type="button" class="${p.doc.status === 'adopted' ? '' : 'here'}" data-a="puppy" data-id="${esc(p.key)}" data-f="face:${esc(p.key)}">${face(p)}<b>${esc(p.doc.name)}</b><small>${p.doc.status[0].toUpperCase()}${p.doc.status.slice(1)}</small></button>`).join('')}</div>`);
+}
+/** A record by its key or by an address it used to have. */
+function findRec(file, key) {
+  const r = g.S[file]?.find((x) => x.key === key) || g.S[file]?.find((x) => x.doc.former?.includes(key));
+  if (!r || r.doc.hidden === true || ['hidden', 'off'].includes(r.doc.status)) return null;
+  return { key: r.key, name: file === 'litters' ? pair(r.doc) : file === 'reviews' ? r.doc.attribution : r.doc.name };
+}
+async function todayView() {
+  let seen = { rows: [], photos: {} }; let trouble = '';
+  try { seen = await api('/api/today'); } catch (err) { trouble = err.message; }
+  // A puppy with no photo yet is in its litter below and under Coming up, not a blank box here.
+  const here = [...forSale('reserved'), ...forSale('available')].filter((p) => cover(p.doc));
+  const held = forSale('reserved').length; const left = forSale('available').length;
+  const feed = lately(seen.rows, findRec, dayHere).slice(0, 8).map((d) => {
+    const n = daysBetween(d.day, todayHere());
+    return `<li><h4>${n <= 0 ? 'Today' : n === 1 ? 'Yesterday' : longDay(d.day, d.day.slice(0, 4) === todayHere().slice(0, 4) ? {} : { year: 'numeric' })}</h4>${d.events.map((e) => `<p><span class="k">${e.kind}</span><span>${esc(e.text)}</span></p>`).join('')}${d.faces.some((k) => cover(puppy(k).doc)) ? `<div class="fs">${d.faces.filter((k) => cover(puppy(k).doc)).map((k) => face(puppy(k))).join('')}</div>` : ''}</li>`;
+  }).join('');
+  const figs = [[left, 'For sale'], [held, 'Reserved'], [forSale('adopted').length, 'Adopted'], [litters('expecting').length, 'Litters coming']];
+  return `<div class="t-top"><div><h1>${longDay(todayHere(), { weekday: 'long' })}</h1><p>Your puppies and litters at a glance</p></div>
+    <a class="figs" href="#puppies" data-go="puppies" data-f="figs">${figs.map(([n, t]) => `<span><b>${n}</b>${t}</span>`).join('')}</a><div class="row">${btn('Start a litter', 'newlitter')}${btn('Add a puppy', 'add', '', 'p')}</div></div>
+    <div class="t-body"><div>${block(held && left ? 'Looking for a home and going home' : held ? 'Going home' : 'Looking for a home', left ? btn('Copy who is left', 'copy', '', 's') : '',
+    here.length ? `<div class="homes${here.length > 2 ? ' many' : ''}">${here.map((p) => homeCard(p, seen)).join('')}</div>` : `<p class="empty">${left + held ? 'Your puppies show here once they have a photo.' : 'No puppies are for sale right now.'}</p>`)}
+    ${litters('current').filter((l) => kids(l.key).length).map(litterFaces).join('')}</div>
+    <div>${block('Coming up', '', comingUp())}${block('Lately', '<button type="button" class="lk" data-go="history" data-f="allhist">See all history</button>', feed ? `<ul class="feed">${feed}</ul>` : `<p class="empty">${trouble ? esc(trouble) : 'Nothing has happened yet.'}</p>`, 'wk')}</div></div>`;
+}
+/** On a computer the list of days stops where the screen does. See all history has the rest. */
+function fitToday() {
+  const w = $('#work'); const items = $$('.feed li', w);
+  items.forEach((i) => { i.hidden = false; });
+  if (innerWidth <= 1100) { items.slice(4).forEach((i) => { i.hidden = true; }); return; }
+  const wk = $('.wk', w); if (!wk || !items.length) return;
+  // The page keeps 60px free at its foot. A long left side makes the page scroll anyway, so match it.
+  const room = Math.max(w.getBoundingClientRect().bottom - w.scrollTop - 62, $('.t-body>div>:last-child', w).getBoundingClientRect().bottom);
+  for (let i = items.length - 1; i > 0 && items[i].getBoundingClientRect().bottom > room + 1; i -= 1) items[i].hidden = true;
+}
+addEventListener('resize', () => { if (view === 'today' && g.S) fitToday(); });
 
 // ---- Moms and dads -------------------------------------------------------------------------
 function parentsView() {
@@ -239,6 +308,7 @@ async function render() {
   // Redrawing the list must not lose her place in it.
   const at = document.activeElement?.dataset?.f; const y = w.scrollTop;
   w.innerHTML = `<div class="wrap">${html}</div>`;
+  if (view === 'today') fitToday();
   w.scrollTop = y;
   if (at && !isOpen()) $(`[data-f="${CSS.escape(at)}"]`)?.focus({ preventScroll: true });
 }
