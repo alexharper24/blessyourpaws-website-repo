@@ -2,7 +2,7 @@
 name: blessyourpaws-website-repo
 description: Project state for Bless Your Paws Puppies, read first every session
 kind: breeder-site
-updated: 2026-12-25
+updated: 2026-12-27
 seo_run: {date: 2026-11-03, mode: plan, proposal: "C:\\Git_Repos\\hs-seo-data\\blessyourpaws\\2026-11-03\\proposal.md", held_back: [g1-money-searches, g1-competitors]}
 gate: G5
 review_url: ""
@@ -30,6 +30,8 @@ context:
     - {fact: "whether the Doberman line is meant to be searched for under this site (the Havapoo line is, Alex 2026-12-03)", source: unknown}
     - {fact: "one review published on the site, from a buyer who reserved a puppy from this litter", source: published}
 open:
+  - {id: alert-address, gate: G5, blocked_on: alex, item: "Run admin/setup-alerts.mjs once and press the link Cloudflare emails, so failure emails can arrive"}
+  - {id: backup-deploy-token, gate: G5, blocked_on: alex, item: "Store CLOUDFLARE_API_TOKEN as a repository secret so .github/workflows/backup-deploy.yml can deploy, not only report"}
   # G1 Discovery, still owed by a live site (added by the seo-run of 2026-11-03)
   - {id: g1-business, gate: G1, blocked_on: alex, item: "Business model and audiences unanswered: litters per year and the next due date, whether the Doberman line belongs to this site (the Havapoo line, due Q3 2027, is confirmed for this site and replaces the Maltipoo line), which buyers (local or the 26 delivery states), what a good year looks like, which contact counts as the win, and what sets Hope and Joy apart. Questions in the 2026-11-03 proposal"}
   - {id: g1-sales-by-entity, gate: G1, blocked_on: client, item: "How each adopted or reserved family first found the business, and which puppies went first. Questions in the 2026-11-03 proposal"}
