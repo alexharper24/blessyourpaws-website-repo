@@ -3,16 +3,16 @@
 
 import {
   $, $$, api, ask, box, cash, closeAll, day, esc, fld, isOpen, onBack, open, plural, post, saving, tag, toast, todayHere, usd, values,
-} from './ui.js?v=8';
-import { pic } from './photos.js?v=8';
+} from './ui.js?v=9';
+import { pic } from './photos.js?v=9';
 import {
   breedOf, breedRec, cashOf, cover, docs, g, kids, litter, litters, load, nameOf, next, pair, parents, priceOf, puppy, ready, review, waitOf,
-} from './state.js?v=8';
+} from './state.js?v=9';
 import {
   addPuppy, changes, editBreed, editLitter, editParent, editPuppy, editReview, namePuppies, newLitter, onRender, openRecord, payLinks, recordBirth, saved, thumb,
-} from './panels.js?v=8';
-import { daysBetween, factOf, parentWaits, plusDays } from './rules.js?v=8';
-import { few, lately, statusMove } from './lately.js?v=8';
+} from './panels.js?v=9';
+import { daysBetween, factOf, parentWaits, plusDays } from './rules.js?v=9';
+import { few, lately, statusMove } from './lately.js?v=9';
 
 let view = 'today'; let filter = 'all';
 const openPast = new Set();

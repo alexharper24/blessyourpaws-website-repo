@@ -73,6 +73,9 @@ Open the puppy and tap **Add photos**. You can choose several at once. New ones 
 first one is the cover. Tap the three dots on a photo to make it the cover, set the face so it is
 never cut off, move it, or hide it from the page. Photos are never deleted.
 
+You see only the photos on the page. Tap **Show hidden photos** to see the rest, and use the three dots
+on one to put it back on the page.
+
 The editor tells you if a photo is small or dark, and you can use it anyway.
 
 ## A video

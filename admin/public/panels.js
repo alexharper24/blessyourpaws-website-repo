@@ -2,13 +2,13 @@
 
 import {
   $, $$, api, ask, box, cash, close, closeAll, day, dirty, drop, esc, fld, isOpen, onFail, onceId, open, opt, plural, post, saving, seg, tag, toast, todayHere, top, usd, values,
-} from './ui.js?v=8';
-import { photoBox, pic } from './photos.js?v=8';
-import { videoBox } from './video.js?v=8';
+} from './ui.js?v=9';
+import { photoBox, pic } from './photos.js?v=9';
+import { videoBox } from './video.js?v=9';
 import {
   adult, breedNames, breedOf, breedRec, docs, g, kids, litter, litters, load, next, pair, parents, puppy, review, nameOf, waitOf,
-} from './state.js?v=8';
-import { linkLines, andList, breedNeeds, breedOfPair, daysBetween, factOf, goHome, isDate, litterClash, longDate, parentWaits, plainStory, plusDays } from './rules.js?v=8';
+} from './state.js?v=9';
+import { linkLines, andList, breedNeeds, breedOfPair, daysBetween, factOf, goHome, isDate, litterClash, longDate, parentWaits, plainStory, plusDays } from './rules.js?v=9';
 
 let render = () => {};
 export const onRender = (fn) => { render = fn; };
@@ -64,10 +64,10 @@ export function editPuppy(key) {
       ${box('On the site', `<div class="f">Status${seg('status', STATUS, p.status, 'Status')}</div>
         <div class="g2">${fld('price', 'Price', p.price ?? '', `${cash} placeholder="${ld.price} from the litter"`)}${fld('cash_price', 'Cash price', p.cash_price ?? '', `${cash} placeholder="${ld.cash_price} from the litter"`)}</div>
         <p class="hint">Leave both empty to use the litter’s price. The deposit is ${usd(ld.deposit)}.</p>`)}
-      ${box('Payments', `<p>Send one family a link that charges the amount you choose, by card on Stripe’s page.</p><button type="button" class="btn" data-do="paylink">Payment links</button>`)}
+      ${box('Payments', `<div class="side"><p>Send one family a link that charges the amount you choose, by card on Stripe’s page.</p><button type="button" class="btn" data-do="paylink">Payment links</button></div>`)}
+      </div><div>${box('Photos', '<div data-ph></div>')}${box('Video', '<div data-vid></div>')}
       ${box('Family', `<p>One of ${plural(kids(p.litter).length, 'puppy', 'puppies')} in ${link('litter', l.key, `${pair(ld)}’s litter`)}, born ${day(ld.born)}.</p>
-        <p>Mom ${link('parent', ld.dam, nameOf(ld.dam))}</p><p>Dad ${link('parent', ld.sire, nameOf(ld.sire))}</p>`)}${box('Video', '<div data-vid></div>')}
-      </div><div>${box('Photos', '<div data-ph></div>')}</div></div>`,
+        <p class="kin"><span>Mom ${link('parent', ld.dam, nameOf(ld.dam))}</span><span>Dad ${link('parent', ld.sire, nameOf(ld.sire))}</span></p>`)}</div></div>`,
     foot: foot(p.photos.length ? (wait ? '' : `<a class="btn t" href="${esc(g.S.site)}/puppy-${esc(key)}" target="_blank" rel="noopener">View on the site</a>`) : '<button type="button" class="btn t" data-do="remove">Added by mistake</button>', cancel + main('Save')),
     read: (el) => ({ ...values(el), ph: ph.key(), vid: vid.key() }),
     bind(el, me) {

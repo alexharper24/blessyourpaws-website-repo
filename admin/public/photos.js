@@ -1,7 +1,7 @@
 // Photographs: resized on the phone, checked, put in order, and sent when the panel is saved.
 // Nothing is sent until Save, so closing a panel never leaves half a set behind.
 
-import { $, $$, api, ask, asks, quiet, esc, plural, toast } from './ui.js?v=8';
+import { $, $$, api, ask, asks, quiet, esc, plural, toast } from './ui.js?v=9';
 
 const SMALL = 1000;   // short side, in pixels, under which a photo looks soft on a computer
 const DARK = 70;      // mean brightness out of 255
@@ -61,17 +61,22 @@ function light(c) {
 export function photoBox(host, { stems = [], shown = stems, focus = {}, one = false, face = true, name = 'the dog', hint = '' }) {
   let items = [...shown.map((stem) => ({ stem, on: true })), ...stems.filter((s) => !shown.includes(s)).map((stem) => ({ stem, on: false }))];
   items.forEach((i) => { if (focus[i.stem]) i.at = focus[i.stem]; });
-  let menu = null; let working = 0;
+  let menu = null; let working = 0; let all = false;   // `all`: she asked to see the hidden ones
   const srcOf = (i, w) => i.src || url(i.stem, w);
   const img = (i) => (i.src ? `<img src="${esc(i.src)}" alt=""${i.at ? ` style="object-position:${i.at[0]}% ${i.at[1]}%"` : ''}>` : pic(i.stem, { at: i.at }));
   const on = () => items.filter((i) => i.on);
 
   function draw() {
     const list = one ? items.slice(0, 1) : items;
-    host.innerHTML = `${list.length ? `<div class="phs${one ? ' one' : ''}">${list.map((i, n) => `<figure class="${i.on ? '' : 'off'}">${img(i)}
-      ${!one && n === 0 && i.on ? '<span class="cv">Cover</span>' : ''}${i.on ? '' : '<span class="cv h">Hidden</span>'}${one && !face ? '' : `<button type="button" class="m" data-m="${n}" aria-haspopup="menu" aria-expanded="${menu === n}" aria-label="Options for photo ${n + 1}">&bull;&bull;&bull;</button>`}</figure>`).join('')}</div>` : ''}
-      <div class="drop"><label class="btn">${one ? (items.length ? 'Choose a different photo' : 'Add a photo') : 'Add photos'}<input type="file" accept="image/*" ${one ? '' : 'multiple'}></label>
-      <p>${working ? `Getting ${plural(working, 'photo')} ready…` : hint || (one ? 'A photo turned sideways looks best.' : 'Choose several at once. New photos go first, and the first is the cover.')}</p></div>`;
+    const fig = (i, n) => `<figure class="${i.on ? '' : 'off'}">${img(i)}
+      ${!one && n === 0 && i.on ? '<span class="cv">Cover</span>' : ''}${i.on ? '' : '<span class="cv h">Hidden</span>'}${one && !face ? '' : `<button type="button" class="m" data-m="${n}" aria-haspopup="menu" aria-expanded="${menu === n}" aria-label="Options for photo ${n + 1}">&bull;&bull;&bull;</button>`}</figure>`;
+    // the hidden ones always come last in `items`, so each keeps its number in its own row
+    const live = one ? list.length : on().length; const off = list.length - live;
+    const open = all || (off > 0 && !live);
+    host.innerHTML = `${live ? `<div class="phs${one ? ' one' : ''}">${list.slice(0, live).map(fig).join('')}</div>` : ''}
+      <div class="drop"><label class="btn">${one ? (items.length ? 'Choose a different photo' : 'Add a photo') : 'Add photos'}<input type="file" accept="image/*" ${one ? '' : 'multiple'}></label>${off ? `<button type="button" class="btn" data-all aria-expanded="${open}">${open ? `Put away ${plural(off, 'hidden photo')}` : `Show ${plural(off, 'hidden photo')}`}</button>` : ''}
+      <p>${working ? `Getting ${plural(working, 'photo')} ready…` : hint || (one ? 'A photo turned sideways looks best.' : 'Choose several at once. New photos go first, and the first is the cover.')}</p></div>
+      ${off && open ? `<div class="phs off">${list.slice(live).map((i, n) => fig(i, live + n)).join('')}</div>` : ''}`;
     host.dispatchEvent(new Event('change', { bubbles: true }));
   }
 
@@ -106,7 +111,7 @@ export function photoBox(host, { stems = [], shown = stems, focus = {}, one = fa
     $$('[data-m]', host).forEach((b) => b.setAttribute('aria-expanded', 'false'));
     if (back && n !== null) $(`[data-m="${n}"]`, host)?.focus();
   }
-  const refocus = (i) => $(`[data-m="${items.indexOf(i)}"]`, host)?.focus();
+  const refocus = (i) => ($(`[data-m="${items.indexOf(i)}"]`, host) || $('[data-all]', host))?.focus();
 
   async function act(a, n) {
     const i = items[n];
@@ -128,6 +133,7 @@ export function photoBox(host, { stems = [], shown = stems, focus = {}, one = fa
   }
 
   host.addEventListener('click', (e) => {
+    if (e.target.closest('[data-all]')) { all = !all; menu = null; draw(); $('[data-all]', host)?.focus(); return; }
     const m = e.target.closest('[data-m]');
     if (m) { e.stopPropagation(); if (menu === +m.dataset.m) shutMenu(true); else openMenu(+m.dataset.m, m); return; }
     const a = e.target.closest('[data-pa]');
