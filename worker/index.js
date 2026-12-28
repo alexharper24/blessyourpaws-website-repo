@@ -18,6 +18,7 @@
 import { checkout } from "./checkout.js";
 import { paylink } from "./paylink.js";
 import { webhook } from "./webhook.js";
+import { staffMark } from "./staff.js";
 import { video, ownerVideo } from "./video.js";
 
 export default {
@@ -29,6 +30,9 @@ export default {
     // A payment link the owners made for one family (paylink.js).
     if (url.pathname.startsWith("/pay/")) return paylink(request, env, ctx);
     if (url.pathname === "/api/stripe-webhook") return webhook(request, env, ctx);
+
+    // Our own phones and computers, left out of the visit counts (worker/staff.js, 2026-12-28).
+    if (url.pathname === "/api/staff") return staffMark(request);
 
     // Puppy videos, served with byte ranges so an iPhone will play them (video.js).
     if (url.pathname.startsWith("/img/video/")) return video(request, env);
