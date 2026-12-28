@@ -211,7 +211,7 @@ function fit(p, anew = true) {
   if (!anew && !three && cap() > 0) clear();
   if (anew) set(false);
   if (!phone.matches && over() > 0) {
-    if (d.classList.contains('c3') || !cols || innerWidth < 1200 || boxes.length < 3) cap();
+    if (d.classList.contains('c3') || !cols || innerWidth < 1000 || boxes.length < 3) cap();
     else {
       // The first arrangement that fits, and failing that the one with the least left over.
       const ways = [[true], [true, true], [false]]; let best = null;

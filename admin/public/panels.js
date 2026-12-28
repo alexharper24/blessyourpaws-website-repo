@@ -2,13 +2,13 @@
 
 import {
   $, $$, api, ask, box, cash, close, closeAll, day, dirty, drop, esc, fld, isOpen, onFail, onceId, open, opt, plural, post, saving, seg, tag, toast, todayHere, top, usd, values,
-} from './ui.js?v=10';
-import { photoBox, pic } from './photos.js?v=10';
-import { videoBox } from './video.js?v=10';
+} from './ui.js?v=11';
+import { photoBox, pic } from './photos.js?v=11';
+import { videoBox } from './video.js?v=11';
 import {
   adult, breedNames, breedOf, breedRec, docs, g, kids, litter, litters, load, next, pair, parents, puppy, review, nameOf, waitOf,
-} from './state.js?v=10';
-import { linkLines, andList, breedNeeds, breedOfPair, daysBetween, factOf, goHome, isDate, litterClash, longDate, parentWaits, plainStory, plusDays } from './rules.js?v=10';
+} from './state.js?v=11';
+import { linkLines, andList, breedNeeds, breedOfPair, daysBetween, factOf, goHome, isDate, litterClash, longDate, parentWaits, plainStory, plusDays } from './rules.js?v=11';
 
 let render = () => {};
 export const onRender = (fn) => { render = fn; };
