@@ -20,7 +20,13 @@ import { autoPublishTick } from './autopublish.js';
 import { liveCheckTick } from './livecheck.js';
 import { HttpError, json } from './http.js';
 import { WorkerEntrypoint } from 'cloudflare:workers';
+import { EmailMessage } from 'cloudflare:email';
 import { paymentCleared } from './payments.js';
+import { openLink, puppyNow } from './paylinks.js';
+import { alert, alertIfRepeated, errorKey, publishFailed, publishWorked, setMessageClass } from './alerts.js';
+import { backup, backupDue } from './backup.js';
+
+setMessageClass(EmailMessage);
 
 /**
  * Reachable only through a service binding (the site Worker's EDITOR binding names this
@@ -31,6 +37,12 @@ export class Internal extends WorkerEntrypoint {
   async paymentCleared(p) {
     return paymentCleared(this.env, p);
   }
+  /** The puppy's status and price as saved now, so checkout never waits for a build. */
+  async puppyNow(slug) { return puppyNow(this.env, slug); }
+  /** What a payment link shows and charges (paylinks.js). */
+  async openLink(id) { return openLink(this.env, id); }
+  /** Something the site's Worker could not do, for Alex. `repeat` waits for it to happen three times. */
+  async problem({ repeat, ...spec }) { return repeat ? alertIfRepeated(this.env, spec, { times: 3, minutes: 60 }) : alert(this.env, spec); }
 }
 
 function guarded(res) {
@@ -87,12 +99,28 @@ export default {
   // Every minute (wrangler.jsonc): send what has settled, or else check the last send landed.
   // One or the other, because a publish can use most of the 50 outside requests a run gets.
   async scheduled(event, env) {
+    let quiet = false;
     try {
       const r = await autoPublishTick(env);
-      if (r.did === 'failed') console.error('auto publish', r.why);
-      if (['nothing', 'wait', 'started'].includes(r.did)) await liveCheckTick(env);
+      quiet = ['nothing', 'wait', 'started', 'off'].includes(r.did);
+      if (r.did === 'failed') { console.error('auto publish', r.why); await publishFailed(env, r); }
+      if (r.did === 'published') await publishWorked(env, r.commit);
+      if (quiet) {
+        const l = await liveCheckTick(env);
+        if (l.did === 'missing') await alert(env, { key: 'site-missing', subject: 'the site did not take the last update', lines: ['An update was sent and then built a second time, and the site still shows the older version.', '', 'Look at the last build in Cloudflare (Workers, blessyourpaws, Deployments), and at the Backup deploy run in GitHub Actions.'] });
+        if (l.did === 'unknown') await alertIfRepeated(env, { key: 'site-unknown', subject: 'the editor cannot tell whether the site updated', lines: ['The site or GitHub has not answered the check for half an hour.'] }, { times: 3, minutes: 60 });
+      }
     } catch (err) {
       console.error('timer', err && err.stack ? err.stack : err);
+      await alertIfRepeated(env, { key: `timer:${errorKey(err && err.message)}`, subject: 'the editor\u2019s timer is failing', lines: ['Saves may not be reaching the site.', '', `What it said: ${String((err && err.message) || err).slice(0, 600)}`] });
+    }
+    // Its own try, so a publish that keeps failing never costs a night's backup, and on a quiet minute,
+    // because D1 allows 50 queries a run.
+    try {
+      if (quiet && await backupDue(env)) console.log('backup', JSON.stringify(await backup(env)));
+    } catch (err) {
+      console.error('backup', err && err.stack ? err.stack : err);
+      await alertIfRepeated(env, { key: 'backup', subject: 'the nightly backup is failing', lines: [`What it said: ${String((err && err.message) || err).slice(0, 600)}`] });
     }
   },
   async fetch(request, env, ctx) {

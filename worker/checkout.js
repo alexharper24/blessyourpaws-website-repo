@@ -2,8 +2,9 @@
  * /api/checkout?puppy=<slug>&pay=deposit|full|balance
  *
  * Builds a Stripe Checkout Session for one puppy and sends the buyer to it (303). What it may
- * charge comes from prices.json, which scripts/scaffold.py writes on the same build that
- * deploys this Worker, so the amount always matches the page the buyer clicked from.
+ * charge is the price saved in the editor at this moment (EDITOR.puppyNow), so a change counts at
+ * once. If the editor does not answer, it is prices.json, which scripts/scaffold.py writes on every
+ * build.
  *
  * - deposit and full: only for an available puppy. A deposit has no tax.
  * - balance: for a reserved puppy, or an available one (a deposit taken by phone).
@@ -17,9 +18,30 @@
  * needs on its own page.
  */
 import PRICES from "./prices.json";
-import { SITE, plan, sessionForm } from "./pricing.js";
+import { SITE, plan, sessionForm, withNow } from "./pricing.js";
+import { problem } from "./problem.js";
+import { notice } from "./notice.js";
 
-export async function checkout(request, env) {
+/** Ask Stripe for its payment page and send the buyer there. Shared with payment links (paylink.js). */
+export async function toStripe(env, ctx, form) {
+  if (!env.STRIPE_KEY) return new Response("Payments are not set up.", { status: 503 });
+  const res = await fetch("https://api.stripe.com/v1/checkout/sessions", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${env.STRIPE_KEY}`, "Content-Type": "application/x-www-form-urlencoded" },
+    body: form,
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok || !body.url) {
+    // The message names the field Stripe disliked, never a key. No buyer data exists here yet.
+    const why = `${res.status} ${(body.error && body.error.message) || ""}`;
+    console.error("stripe checkout", why);
+    ctx.waitUntil(problem(env, { key: "checkout", subject: "online payment is not working", lines: ["Stripe refused to open its payment page, so families cannot pay online.", "", `What it said: ${why.slice(0, 400)}`] }));
+    return notice(PRICES, 502, "Online payment is not available right now", "Please call or text us to reserve.");
+  }
+  return new Response(null, { status: 303, headers: { Location: body.url, "Cache-Control": "no-store" } });
+}
+
+export async function checkout(request, env, ctx) {
   if (request.method !== "GET") return new Response("Method not allowed", { status: 405, headers: { Allow: "GET" } });
   // A prefetch or prerender must never create a session. The site's own warmer skips /api/,
   // and this covers browsers and link previewers that do not.
@@ -29,24 +51,15 @@ export async function checkout(request, env) {
   const url = new URL(request.url);
   const slug = url.searchParams.get("puppy") || "";
   const pay = url.searchParams.get("pay") || "";
-  const pl = plan(PRICES, slug, pay);
-  if (pl.error === 404) return Response.redirect(`${SITE}/puppies`, 303);
-  // Spoken for since the page was built: back to the puppy page, which will say so.
-  if (pl.error) return Response.redirect(`${SITE}${pl.puppy.page}`, 303);
-  if (!env.STRIPE_KEY) return new Response("Payments are not set up.", { status: 503 });
-
-  const res = await fetch("https://api.stripe.com/v1/checkout/sessions", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${env.STRIPE_KEY}`, "Content-Type": "application/x-www-form-urlencoded" },
-    body: sessionForm(slug, pay, pl),
-  });
-  const body = await res.json().catch(() => ({}));
-  if (!res.ok || !body.url) {
-    // The message names the field Stripe disliked, never a key. No buyer data exists here yet.
-    console.error("stripe checkout", res.status, body.error && body.error.message);
-    return new Response("Online payment is not available right now. Please call or text us to reserve.", {
-      status: 502, headers: { "Content-Type": "text/plain; charset=utf-8" },
-    });
+  let now = null;
+  if (PRICES.puppies[slug] || (PRICES.moved || {})[slug]) {
+    try { now = await env.EDITOR.puppyNow(slug); } catch (err) { console.error("price from the editor", String((err && err.message) || err)); }
   }
-  return new Response(null, { status: 303, headers: { Location: body.url, "Cache-Control": "no-store" } });
+  const pl = plan(withNow(PRICES, slug, now), slug, pay);
+  if (pl.error === 404) return Response.redirect(`${SITE}/puppies`, 303);
+  // Spoken for. The page may not say so for another minute or two, so say it here.
+  if (pl.error) {
+    return notice(PRICES, 409, `${pl.puppy.name} is ${pl.puppy.status}`, "Nothing has been charged. Call or text us with any questions.", ["See who is available", "/puppies"]);
+  }
+  return toStripe(env, ctx, sessionForm(slug, pay, pl));
 }

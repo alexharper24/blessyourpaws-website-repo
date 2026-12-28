@@ -47,7 +47,7 @@
 
     // Only these paths cost a Worker invocation. Every page, the stylesheet, the images
     // and the PDFs are served straight from the edge.
-    "run_worker_first": ["/admin", "/admin/*", "/api/*", "/img/video/*", "/video/*"]
+    "run_worker_first": ["/admin", "/admin/*", "/api/*", "/pay/*", "/img/video/*", "/video/*"]
   },
 
   // Videos the owner adds in the editor. Only names under video/ are ever read (worker/video.js).
@@ -64,7 +64,9 @@
   // Payment emails. Only addresses verified in the zone's Email Routing can be sent to, and
   // only those listed here. Add Joy to both lists when Alex has her address.
   "send_email": [
-    { "name": "MAIL", "allowed_destination_addresses": ["hpwtwin1@gmail.com"] }
+    { "name": "MAIL", "allowed_destination_addresses": ["hpwtwin1@gmail.com"] },
+    // To Alex, only when the editor cannot send it itself (worker/problem.js). ALERT_TO is a secret.
+    { "name": "ALERT_MAIL" }
   ],
   "vars": {
     "NOTIFY_TO": "hpwtwin1@gmail.com",

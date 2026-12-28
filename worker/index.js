@@ -16,6 +16,7 @@
  * assets, not to responses a Worker generates.
  */
 import { checkout } from "./checkout.js";
+import { paylink } from "./paylink.js";
 import { webhook } from "./webhook.js";
 import { video, ownerVideo } from "./video.js";
 
@@ -24,7 +25,9 @@ export default {
     const url = new URL(request.url);
 
     // Stripe Checkout per puppy (docs/checkout-build.md).
-    if (url.pathname === "/api/checkout") return checkout(request, env);
+    if (url.pathname === "/api/checkout") return checkout(request, env, ctx);
+    // A payment link the owners made for one family (paylink.js).
+    if (url.pathname.startsWith("/pay/")) return paylink(request, env, ctx);
     if (url.pathname === "/api/stripe-webhook") return webhook(request, env, ctx);
 
     // Puppy videos, served with byte ranges so an iPhone will play them (video.js).

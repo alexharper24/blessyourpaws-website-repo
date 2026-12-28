@@ -60,6 +60,20 @@ Run from this folder. Prepend the working Node first in Git Bash:
 WARNING: `node setup-db.mjs --remote` seeds the live database from the files. It refuses when the
 live database already has records, and must never be forced once an owner has saved anything.
 
+## Payments, alerts and backups (2026-12-27)
+
+- **Checkout asks the editor for the price** (`EDITOR.puppyNow`), so a saved price or status counts at
+  once. `worker/prices.json` is the fallback. A Stripe page closes after an hour.
+- **Payment links** are rows in `pay_links`, opened at `/pay/<id>` by `worker/paylink.js`. The amount is
+  fixed when the link is made. The tax rate is in `admin/public/rules.js`, and the site build stops if it
+  differs from `IN_TAX_RATE`.
+- **Failure emails** go to `ALERT_TO`, a secret on both Workers. Set it with `admin/setup-alerts.mjs`.
+- **Backups** go to R2 at `backups/<date>.json.gz` each night and are kept 90 days.
+- **Overwrite protection:** a publish stops when it would undo a data file change made outside the editor.
+  Make the same change in the database, and the next publish goes through.
+- **Backup deploy** (`.github/workflows/backup-deploy.yml`) needs the `CLOUDFLARE_API_TOKEN` repository
+  secret. Without it, it can only report a missed build.
+
 ## Pending
 
 - [ ] Invite Joy when Alex supplies her address, in Settings and in the Access policy.

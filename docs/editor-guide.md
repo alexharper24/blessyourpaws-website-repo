@@ -30,6 +30,23 @@ the puppy's card. If you tapped the wrong one, tap **Undo** in the message that 
 
 **Copy who is left** gives you a short list of the puppies still for sale, ready to paste in a text.
 
+## Payment links
+
+When you agree on a price or a deposit with a family, you can send them a link for that exact amount.
+
+1. Open **Puppies and litters** and tap **Payment link** on the puppy's card.
+2. Choose what it is for: a deposit, the full price, the rest after a deposit, or something else such as
+   delivery.
+3. Type the amount. The editor adds the 7% sales tax where it belongs and shows what the family pays.
+4. Tap **Make the link**, then **Copy**, and paste it into a text or an email.
+
+Each link works once, for 14 days. A paid deposit marks the puppy Reserved, and the full price marks the
+puppy Adopted. The list under the form shows which links are paid, and **Turn off** stops one you no
+longer want.
+
+You do not have to change the puppy's price first. If you do change it, families pay the new price as
+soon as you save. If someone already has the payment page open, ask them to close it and start again.
+
 ## To add a puppy
 
 1. Tap **Add a puppy**.

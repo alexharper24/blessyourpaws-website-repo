@@ -19,7 +19,7 @@ export const RETRY_SECONDS = 600;
 
 // Rows that change nothing a publish sends. A payment's own status row is not here: it commits
 // itself (payments.js), and when that commit failed this is what carries it to the site.
-const QUIET = "action NOT IN ('publish', 'people-add', 'people-remove', 'settings', 'stripe-test', 'stripe-clash', 'stripe-repeat')";
+const QUIET = "action NOT IN ('publish', 'people-add', 'people-remove', 'settings', 'stripe-test', 'stripe-clash', 'stripe-repeat', 'stripe-paid', 'pay-link', 'pay-link-off')";
 const ago = (iso, now) => (now - Date.parse(iso)) / 1000;
 export const autoOn = (env) => env.AUTO_PUBLISH === 'on' && !!env.GITHUB_TOKEN;
 
@@ -57,7 +57,7 @@ export async function autoPublishTick(env, now = Date.now()) {
     const tries = r.moved ? await d.all('SELECT outcome FROM publishes ORDER BY id DESC LIMIT 3') : [];
     if (r.running || (r.moved && !(tries.length === 3 && tries.every((t) => t.outcome === 'failed')))) return { did: 'wait', why: r.error };
     await d.run('UPDATE auto_publish SET last_error = ?, last_error_at = ? WHERE id = 1', [String(r.error).slice(0, 500), new Date(now).toISOString()]);
-    return { did: 'failed', why: r.error };
+    return { did: 'failed', why: r.error, undone: r.undone };
   }
   // Only up to the save this run started from. One made while it ran has a higher id.
   await d.run(`UPDATE auto_publish SET seen_audit_id = ?, last_published_at = coalesce(?, last_published_at), last_error = NULL, last_error_at = NULL WHERE id = 1`,

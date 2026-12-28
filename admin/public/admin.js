@@ -3,16 +3,16 @@
 
 import {
   $, $$, api, ask, box, cash, closeAll, day, esc, fld, isOpen, onBack, open, plural, post, saving, tag, toast, todayHere, usd, values,
-} from './ui.js?v=7';
-import { pic } from './photos.js?v=7';
+} from './ui.js?v=8';
+import { pic } from './photos.js?v=8';
 import {
   breedOf, breedRec, cashOf, cover, docs, g, kids, litter, litters, load, nameOf, next, pair, parents, priceOf, puppy, ready, review, waitOf,
-} from './state.js?v=7';
+} from './state.js?v=8';
 import {
-  addPuppy, changes, editBreed, editLitter, editParent, editPuppy, editReview, namePuppies, newLitter, onRender, openRecord, recordBirth, saved, thumb,
-} from './panels.js?v=7';
-import { daysBetween, factOf, parentWaits, plusDays } from './rules.js?v=7';
-import { few, lately, statusMove } from './lately.js?v=7';
+  addPuppy, changes, editBreed, editLitter, editParent, editPuppy, editReview, namePuppies, newLitter, onRender, openRecord, payLinks, recordBirth, saved, thumb,
+} from './panels.js?v=8';
+import { daysBetween, factOf, parentWaits, plusDays } from './rules.js?v=8';
+import { few, lately, statusMove } from './lately.js?v=8';
 
 let view = 'today'; let filter = 'all';
 const openPast = new Set();
@@ -27,7 +27,7 @@ function puppyCard(p) {
   const d = p.doc; const id = esc(p.key); const wait = waitOf(d); const c = cover(d);
   const st = (s, t) => `<button type="button" data-st="${s}" data-id="${id}" data-f="st:${s}:${id}">${t}</button>`;
   return `<article class="card pup"><button type="button" class="ph" data-a="puppy" data-id="${id}" data-f="ph:${id}" aria-label="Edit ${esc(d.name)}">${c ? pic(c, { w: 640, at: d.focus?.[c] }) : '<span class="none">Add photos</span>'}${tag(d.status)}</button>
-    <div class="cb"><h3>${esc(d.name)}<span>${usd(priceOf(d))}</span></h3><p>${d.sex}, ${esc(d.color || 'color not set')}</p><p${wait ? ' class="wait"' : ''}>${wait || `${usd(cashOf(d))} cash, ${plural(d.page_photos.length, 'photo')}`}</p></div>
+    <div class="cb"><h3>${esc(d.name)}<span>${usd(priceOf(d))}</span></h3><p>${d.sex}, ${esc(d.color || 'color not set')}</p><p${wait ? ' class="wait"' : ''}>${wait || `${usd(cashOf(d))} cash, ${plural(d.page_photos.length, 'photo')}`}</p><button type="button" class="lk" data-a="paylink" data-id="${id}" data-f="paylink:${id}" aria-label="Payment link for ${esc(d.name)}">Payment link</button></div>
     <div class="ca"><button type="button" data-a="puppy" data-id="${id}" data-f="puppy:${id}">Edit</button>${d.status === 'reserved' ? st('available', 'Available') : st('reserved', 'Reserve')}${st('adopted', 'Adopted')}</div></article>`;
 }
 function litterBlock(rec) {
@@ -206,6 +206,7 @@ const DID = {
   save: 'changed', status: 'changed', upload: 'sent a photo for', 'add-puppy': 'added', 'add-litter': 'started', 'add-review': 'added a review from', 'add-parent': 'added',
   'add-breed': 'added the breed', birth: 'recorded the birth of', 'remove-puppy': 'took off the list', retire: 'moved to past', unretire: 'brought back', off: 'took off the list',
   hide: 'hid the review from', show: 'showed the review from', move: 'reordered', undo: 'undid a change to', 'people-add': 'invited', 'people-remove': 'removed',
+  'pay-link': 'made a payment link for', 'pay-link-off': 'turned off a payment link for',
 };
 function about(a) {
   const rec = a.file && g.S[a.file] && g.S[a.file].find((r) => r.key === a.key);
@@ -223,7 +224,7 @@ async function historyView() {
     const people = a.action.startsWith('people');
     const what = a.action === 'settings' ? esc(a.detail) : a.action.startsWith('stripe') ? `${{ 'stripe-test': 'was a test for', 'stripe-clash': 'came in for a puppy already spoken for,', 'stripe-repeat': 'came in twice for' }[a.action] || 'came in for'} ${esc(about(a))}`
       : `${DID[a.action] || 'changed'} ${esc(about(a))}${a.detail && !people && a.action !== 'upload' && a.action !== 'add-review' ? `, ${esc(a.detail)}` : ''}`;
-    const site = people || !a.file || a.action === 'upload' ? '' : a.created_at < ok ? '<span class="tag active">On the site</span>' : '<span class="tag reserved">Waiting</span>';
+    const site = people || !a.file || a.action === 'upload' || a.action.startsWith('pay-link') || ['stripe-paid', 'stripe-clash', 'stripe-repeat', 'stripe-test'].includes(a.action) ? '' : a.created_at < ok ? '<span class="tag active">On the site</span>' : '<span class="tag reserved">Waiting</span>';
     return `<div class="li"><div class="txt"><b>${esc(who(a.actor))}</b> ${what}<p>${when(a.created_at)}</p></div>${site}</div>`;
   });
   return head('History', 'Who changed what, newest first.') + `<section class="panel">${rows.join('') || '<p class="empty">Nothing yet.</p>'}</section>`;
@@ -330,7 +331,7 @@ async function show(v, push = true) {
 
 const ACTS = {
   puppy: (id) => editPuppy(id), litter: (id) => editLitter(id), parent: (id) => editParent(id), breed: (id) => editBreed(id), review: (id) => editReview(id),
-  add: (id) => addPuppy(id), newlitter: (id, b) => newLitter({ dam: b.dataset.dam, sire: b.dataset.sire }), birth: (id) => recordBirth(id), name: (id) => namePuppies(id),
+  add: (id) => addPuppy(id), paylink: (id) => payLinks(id), newlitter: (id, b) => newLitter({ dam: b.dataset.dam, sire: b.dataset.sire }), birth: (id) => recordBirth(id), name: (id) => namePuppies(id),
   newparent: (id) => editParent(null, id), newbreed: () => editBreed(null), newreview: () => editReview(null),
   past: (id) => { if (!openPast.delete(id)) openPast.add(id); render(); },
   copy: copyLeft, weeks, invite, uninvite,

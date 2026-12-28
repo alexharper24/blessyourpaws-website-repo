@@ -12,6 +12,7 @@
 
 import { exportAll, FILES } from '../lib/files.mjs';
 import { brokenLinks, dependents } from '../lib/links.mjs';
+import { undoneOutside } from '../lib/outside.mjs';
 import { changeWords, nameOf } from '../lib/words.mjs';
 import { audit, db, NOW } from './store.js';
 import { atVersion } from './core.js';
@@ -115,6 +116,44 @@ async function plan(env) {
   return { files, parent, treeSha, paths, changed, photos, missing };
 }
 
+/**
+ * What this publish would undo that somebody changed on the site outside the editor, by name. Free
+ * when nothing was committed since the editor's own last commit, two reads when something was, and
+ * two more for each data file it touched.
+ */
+async function outsideUndone(env, p) {
+  const [last] = await db(env).all("SELECT commit_sha FROM publishes WHERE outcome IN ('ok', 'stripe') AND commit_sha IS NOT NULL ORDER BY id DESC LIMIT 1");
+  if (!last || last.commit_sha === p.parent) return [];
+  let before;
+  try { before = await tree(env, last.commit_sha); } catch (err) {
+    // That commit is gone from GitHub, so there is nothing to compare with.
+    if (!/: 404 /.test(String(err.message))) throw err;
+    console.warn('overwrite check skipped', last.commit_sha);
+    return [];
+  }
+  const out = [];
+  for (const { path, text } of p.changed) {
+    const was = before.paths.get(path); const now = p.paths.get(path);
+    if (was === now) continue;
+    const list = async (sha) => (sha ? JSON.parse(await blobText(env, sha)) : []);
+    out.push(...undoneOutside(path, await list(was), await list(now), JSON.parse(text)));
+  }
+  return out;
+}
+const undoneWords = (list) => `${list.slice(0, 5).join(', ')}${list.length > 5 ? ` and ${list.length - 5} more` : ''} changed on the site outside this editor, and sending now would undo that. Your saves are kept.`;
+
+/**
+ * Record a commit the editor made outside publish(), a payment's one-line status, so the check above
+ * does not take it for somebody else's. Only when it sits straight on the last commit known here, so a
+ * change by hand in between is still caught. Not 'ok', because "last published" reads that.
+ */
+export async function recordEditorCommit(env, { sha, parent, actor, summary }) {
+  const [last] = await db(env).all("SELECT commit_sha FROM publishes WHERE outcome IN ('ok', 'stripe') AND commit_sha IS NOT NULL ORDER BY id DESC LIMIT 1");
+  if (!last || !parent || last.commit_sha !== parent) return;
+  await db(env).run("INSERT INTO publishes (actor, commit_sha, summary_json, started_at, finished_at, outcome) VALUES (?, ?, ?, ?, ?, 'stripe')",
+    [actor, sha, JSON.stringify(summary), NOW(), NOW()]);
+}
+
 // How many photos one request sends to GitHub. Each is one outside request, the commit needs
 // about six more, and the Free plan allows 50 per invocation.
 const PHOTOS_PER_ROUND = 30;
@@ -202,7 +241,9 @@ export async function pending(env) {
     list.push(...diffFile(file, was, now, keys));
   }
   const [last] = await db(env).all("SELECT actor, finished_at FROM publishes WHERE outcome = 'ok' ORDER BY id DESC LIMIT 1");
-  return { ok: true, changes: list, photos: p.photos.length, missing: p.missing, broken: brokenLinks(p.files), last: last || null };
+  const undone = await outsideUndone(env, p);
+  const broken = [...brokenLinks(p.files), ...(undone.length ? [`${undoneWords(undone)} Tell Alex.`] : [])];
+  return { ok: true, changes: list, photos: p.photos.length, missing: p.missing, broken, last: last || null };
 }
 
 /**
@@ -234,6 +275,8 @@ export async function publish(env, who) {
   if (broken.length) {
     return { ok: false, code: 409, error: `The site could not be built from this, so nothing was published. ${broken.join(' ')} Tell Alex.` };
   }
+  const undone = await outsideUndone(env, p);
+  if (undone.length) return { ok: false, code: 412, undone, error: `The site was not updated. ${undoneWords(undone)} Tell Alex.` };
   const total = p.photos.length;
   if (p.photos.some((u) => !isFresh(u))) {
     const r = await stagePhotos(env, p.photos);

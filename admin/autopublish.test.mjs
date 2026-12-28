@@ -54,9 +54,10 @@ function intercept(fn) { const f = globalThis.fetch; globalThis.fetch = async (u
 }
 { // undo, and Send now
   const t = await on();
+  const was = status(t, 'joshua');
   await save(t, 'reserved');
   await undo(t.env, 'puppies', 'joshua', HOPE);
-  check('undone before it went, nothing is sent', (await autoPublishTick(t.env, at(200))).did === 'nothing' && t.site.commits === 0 && status(t, 'joshua') === 'available');
+  check('undone before it went, nothing is sent', (await autoPublishTick(t.env, at(200))).did === 'nothing' && t.site.commits === 0 && status(t, 'joshua') === was);
   await save(t, 'reserved');
   await new Promise((r) => setTimeout(r, 5));   // a person cannot save and send in one millisecond
   await publish(t.env, { email: HOPE, person: { display_name: 'Hope' } });

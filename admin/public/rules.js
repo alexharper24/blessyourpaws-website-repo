@@ -100,3 +100,52 @@ export function parentWaits(a) {
 export const factOf = (a, label) => ((a.facts || []).find(([k]) => k === label) || [])[1] || '';
 /** A story holds a link or two in the site's data. Hope edits it as plain words. */
 export const plainStory = (s) => String(s || '').replace(/<[^>]+>/g, '');
+
+// ---- payment links ---------------------------------------------------------------------------
+// The same sums on the screen, in the Worker and in the checkout. scripts/scaffold.py stops the
+// build if this is not the rate it uses for the pages.
+export const TAX_PCT = 7;
+export const TAX_LABEL = `Indiana sales tax (${TAX_PCT}%)`;
+export const taxOn = (cents) => Math.round((cents * TAX_PCT) / 100);
+
+/** "$1,449.50" as cents, or null. */
+export function toCents(v) {
+  const s = String(v ?? '').replace(/[$,\s]/g, '');
+  return /^\d{1,6}(\.\d{1,2})?$/.test(s) ? Math.round(Number(s) * 100) : null;
+}
+
+/**
+ * What a payment link charges, as the lines the family sees.
+ *   deposit   { amount }            no tax, like the site's own deposit
+ *   full      { price }             the agreed price and the tax on it
+ *   balance   { price, paid }       the agreed price less what was paid, and the tax on the whole price,
+ *                                   because a deposit carries none
+ *   other     { amount, what, tax } anything else, with tax only when asked for
+ * Answers { lines, total } or { error }.
+ */
+export function linkLines(name, b) {
+  const MAX = 2000000;
+  const amt = (v, label, max = MAX) => {
+    const c = toCents(v);
+    if (c === null || c < 100) throw new Error(`${label} should be an amount like 1449 or 1449.50.`);
+    if (c > max) throw new Error(`${label} is more than $${(max / 100).toLocaleString('en-US')}.`);
+    return c;
+  };
+  try {
+    let lines;
+    if (b.kind === 'deposit') lines = [[`Deposit for ${name}`, amt(b.amount, 'The deposit', 500000)]];
+    else if (b.kind === 'full') { const p = amt(b.price, 'The price'); lines = [[`${name}, full price`, p], [TAX_LABEL, taxOn(p)]]; }
+    else if (b.kind === 'balance') {
+      const p = amt(b.price, 'The price'); const paid = amt(b.paid, 'What they already paid');
+      if (paid >= p) throw new Error('What they already paid should be less than the price.');
+      lines = [[`Balance for ${name}, after the $${(paid / 100).toLocaleString('en-US', { minimumFractionDigits: paid % 100 ? 2 : 0 })} already paid`, p - paid], [TAX_LABEL, taxOn(p)]];
+    } else if (b.kind === 'other') {
+      const what = typeof b.what === 'string' ? b.what.replace(/\s+/g, ' ').trim() : '';
+      if (!what) throw new Error('Say what the payment is for. The family sees it.');
+      if (what.length > 80 || /[<>]/.test(what)) throw new Error('Keep what it is for under 80 letters, without < or >.');
+      const a = amt(b.amount, 'The amount');
+      lines = [[`${what} (${name})`, a], ...(b.tax === true ? [[TAX_LABEL, taxOn(a)]] : [])];
+    } else throw new Error('Choose what the payment is for.');
+    return { lines, total: lines.reduce((t, l) => t + l[1], 0) };
+  } catch (err) { return { error: err.message }; }
+}

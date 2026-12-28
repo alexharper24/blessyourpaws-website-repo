@@ -1,0 +1,181 @@
+# Backup deploy: put a pushed commit live when Cloudflare Workers Builds does not. From Teapup, where
+# Cloudflare started no build for a day (2026-11-28) and the owners' changes stopped at GitHub.
+#
+# It never doubles a normal build. Each push waits up to WAIT_SECONDS for Workers Builds to pass, or for
+# the live /build.json to carry the commit, and then ends having deployed nothing. Only a build that
+# failed or never came is done here. The editor's own check (admin/worker/livecheck.js) looks 15
+# minutes after a publish, after this has had its turn, and emails Alex when both missed.
+#
+# Needs one repository secret, CLOUDFLARE_API_TOKEN, which Alex creates and stores. Without it the job
+# still waits and checks, and fails only when a deploy is needed, saying so.
+# Run it by hand from the Actions tab with "force" to deploy main now.
+
+name: Backup deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Deploy main now even if the live site already carries it
+        type: boolean
+        default: false
+
+concurrency:
+  group: backup-deploy
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  # To read the Workers Builds check run for the commit (2026-11-30).
+  checks: read
+
+env:
+  WAIT_SECONDS: "600"
+  CLOUDFLARE_ACCOUNT_ID: fed7bd3e491a8d6dbae0f421eeb62768
+  WRANGLER_VERSION: 4.177.0
+
+jobs:
+  deploy-if-missed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Wait for Workers Builds to put this commit live
+        id: wait
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.sha }}
+          FORCE: ${{ inputs.force && 'true' || 'false' }}
+        run: |
+          SITE=https://blessyourpawspuppies.com
+          echo "site=$SITE" >> "$GITHUB_OUTPUT"
+
+          # The commit the live site was built from. A request with no User-Agent is refused.
+          live() {
+            curl -fsS -A "backup-deploy (github actions)" "$SITE/build.json?t=$(date +%s)" 2>/dev/null \
+              | python3 -c 'import json,sys; print(json.load(sys.stdin).get("commit",""))' 2>/dev/null || true
+          }
+          # What Workers Builds reported for this commit on GitHub: success, failure, pending or
+          # none. This is the main signal, because the zones' bot protection blocks GitHub's
+          # runners, so build.json is often unreadable from here (2026-11-30: two false
+          # "missed" runs while both sites were live on the commit within 4 minutes).
+          workers_build() {
+            curl -fsS -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/$GITHUB_REPOSITORY/commits/$SHA/check-runs?per_page=100" 2>/dev/null \
+              | python3 -c '
+          import json, sys
+          runs = [r for r in json.load(sys.stdin).get("check_runs", []) if r.get("name", "").startswith("Workers Builds")]
+          if not runs:
+              print("none")
+          elif any(r.get("status") != "completed" for r in runs):
+              print("pending")
+          elif all(r.get("conclusion") == "success" for r in runs):
+              print("success")
+          else:
+              print("failure")
+          ' 2>/dev/null || echo none
+          }
+          # True when the live commit is this one or a later commit that contains it.
+          carries() {
+            local now="$1"
+            [ -n "$now" ] || return 1
+            [ "$now" = "$SHA" ] && return 0
+            local status
+            status=$(curl -fsS -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/$GITHUB_REPOSITORY/compare/$SHA...$now" 2>/dev/null \
+              | python3 -c 'import json,sys; print(json.load(sys.stdin).get("status",""))' 2>/dev/null || true)
+            [ "$status" = "identical" ] || [ "$status" = "ahead" ]
+          }
+
+          if [ "$FORCE" = "true" ]; then
+            echo "Forced from the Actions tab, so deploying without waiting."
+            echo "missed=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          deadline=$(( $(date +%s) + WAIT_SECONDS ))
+          while :; do
+            wb=$(workers_build)
+            if [ "$wb" = "success" ]; then
+              echo "Workers Builds deployed ${SHA:0:7} (its check run passed), nothing to do."
+              echo "missed=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            if [ "$wb" = "failure" ]; then
+              echo "::warning::Workers Builds failed for ${SHA:0:7}, so this run will deploy it."
+              echo "missed=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            now=$(live)
+            if carries "$now"; then
+              echo "The live site is on ${now:0:7}, which carries ${SHA:0:7}. Workers Builds did its job, nothing to do."
+              echo "missed=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            if [ "$(date +%s)" -ge "$deadline" ]; then break; fi
+            sleep 30
+          done
+          echo "::warning::After $((WAIT_SECONDS / 60)) minutes the live site is still on ${now:-an unreadable build.json}, not ${SHA:0:7}, and Workers Builds reported ${wb:-nothing} for it. This run will deploy it."
+          echo "missed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Stop if main has moved on
+        if: steps.wait.outputs.missed == 'true'
+        id: head
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.sha }}
+        run: |
+          head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha 2>/dev/null || echo "$SHA")
+          if [ "$head" != "$SHA" ] && [ "$GITHUB_EVENT_NAME" = "push" ]; then
+            echo "main is now ${head:0:7}, whose own run deploys it. Nothing to do here."
+            echo "current=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check the Cloudflare token is stored
+        if: steps.wait.outputs.missed == 'true' && steps.head.outputs.current == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::error::The site needs a deploy but the CLOUDFLARE_API_TOKEN repository secret is not set. Add it under Settings, Secrets and variables, Actions, then re-run this job."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.wait.outputs.missed == 'true' && steps.head.outputs.current == 'true'
+
+      - uses: actions/setup-python@v5
+        if: steps.wait.outputs.missed == 'true' && steps.head.outputs.current == 'true'
+        with:
+          python-version: "3.12"
+
+      - name: Build the site, as Workers Builds would
+        if: steps.wait.outputs.missed == 'true' && steps.head.outputs.current == 'true'
+        env:
+          # ci-build.sh stamps build.json with this, the name Workers Builds uses.
+          WORKERS_CI_COMMIT_SHA: ${{ github.sha }}
+        run: bash scripts/ci-build.sh
+
+      - name: Deploy with wrangler
+        if: steps.wait.outputs.missed == 'true' && steps.head.outputs.current == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: npx --yes "wrangler@$WRANGLER_VERSION" deploy --message "Backup deploy of ${GITHUB_SHA:0:7} from GitHub Actions"
+
+      - name: Check the live site now carries the commit
+        if: steps.wait.outputs.missed == 'true' && steps.head.outputs.current == 'true'
+        env:
+          SHA: ${{ github.sha }}
+          SITE: ${{ steps.wait.outputs.site }}
+        run: |
+          for i in $(seq 1 12); do
+            now=$(curl -fsS -A "backup-deploy (github actions)" "$SITE/build.json?t=$(date +%s)" \
+              | python3 -c 'import json,sys; print(json.load(sys.stdin).get("commit",""))' || true)
+            if [ "$now" = "$SHA" ]; then echo "Live on ${SHA:0:7}."; exit 0; fi
+            sleep 10
+          done
+          echo "::error::Deployed, but $SITE/build.json still says ${now:-nothing readable}."
+          exit 1

@@ -3,6 +3,8 @@
 //   GET  /api/state                       everything the screens show, in one call
 //   POST /api/puppies                     add a puppy to a litter, or start the litter with it
 //   POST /api/puppies/<slug>              edit, change status, or reorder photos
+//   GET  /api/puppies/<slug>/links        this puppy's payment links
+//   POST /api/puppies/<slug>/links        make one, or { off: id } to turn one off
 //   POST /api/litters                     start a litter
 //   POST /api/litters/<slug>              edit, or move to past litters
 //   POST /api/litters/<slug>/puppies      name the puppies, a whole litter in one save
@@ -23,6 +25,8 @@
 // There is no delete route for content, on purpose.
 
 import * as S from './store.js';
+import { cancelLink, createLink, listLinks } from './paylinks.js';
+import { publishFailed, publishWorked } from './alerts.js';
 import { pending, publish, undo, history } from './publish.js';
 import { photoUrls } from './uploads.js';
 import { autoOn, publishStatus } from './autopublish.js';
@@ -61,6 +65,16 @@ export async function handleApi(request, env, url, who) {
     });
   }
 
+  if (what === 'puppies' && id && sub === 'links') {
+    if (method === 'GET') return json({ links: await listLinks(env, id) });
+    if (method === 'POST') {
+      const b = await body(request);
+      if (b.off) await cancelLink(env, String(b.off), actor);
+      const link = b.off ? null : await createLink(env, id, b, actor);
+      return json({ ok: true, link, links: await listLinks(env, id) });
+    }
+  }
+
   if (method === 'POST') {
     if (what === 'puppies') return send(id ? await S.updatePuppy(env, id, await body(request), actor) : await S.createPuppy(env, await body(request), actor));
     if (what === 'litters' && sub === 'puppies') return json({ ok: true, ...await S.addPuppies(env, id, await body(request), actor) });
@@ -77,6 +91,8 @@ export async function handleApi(request, env, url, who) {
     }
     if (what === 'publish') {
       const r = await publish(env, who);
+      if (r.commit) await publishWorked(env, r.commit);
+      else if (!r.ok && !r.running && !r.moved) await publishFailed(env, r);
       return json(r, r.ok ? 200 : r.code || 500);
     }
     if (what === 'undo') {

@@ -32,7 +32,11 @@
   "r2_buckets": [
     { "binding": "FILES", "bucket_name": "blessyourpaws-photos" }
   ],
+  // Emails to Alex when something fails (worker/alerts.js). ALERT_TO is a secret, because this
+  // repository is public, and has to be a verified Email Routing destination.
+  "send_email": [{ "name": "ALERT_MAIL" }],
   "vars": {
+    "ALERT_FROM": "alerts@blessyourpawspuppies.com",
     "SITE_URL": "https://blessyourpawspuppies.com",
     "GITHUB_REPO": "alexharper24/blessyourpaws-website-repo",
     "GITHUB_BRANCH": "main",

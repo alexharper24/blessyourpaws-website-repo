@@ -2,13 +2,13 @@
 
 import {
   $, $$, api, ask, box, cash, close, closeAll, day, dirty, drop, esc, fld, isOpen, onFail, onceId, open, opt, plural, post, saving, seg, tag, toast, todayHere, top, usd, values,
-} from './ui.js?v=7';
-import { photoBox, pic } from './photos.js?v=7';
-import { videoBox } from './video.js?v=7';
+} from './ui.js?v=8';
+import { photoBox, pic } from './photos.js?v=8';
+import { videoBox } from './video.js?v=8';
 import {
   adult, breedNames, breedOf, breedRec, docs, g, kids, litter, litters, load, next, pair, parents, puppy, review, nameOf, waitOf,
-} from './state.js?v=7';
-import { andList, breedNeeds, breedOfPair, daysBetween, factOf, goHome, isDate, litterClash, longDate, parentWaits, plainStory, plusDays } from './rules.js?v=7';
+} from './state.js?v=8';
+import { linkLines, andList, breedNeeds, breedOfPair, daysBetween, factOf, goHome, isDate, litterClash, longDate, parentWaits, plainStory, plusDays } from './rules.js?v=8';
 
 let render = () => {};
 export const onRender = (fn) => { render = fn; };
@@ -64,6 +64,7 @@ export function editPuppy(key) {
       ${box('On the site', `<div class="f">Status${seg('status', STATUS, p.status, 'Status')}</div>
         <div class="g2">${fld('price', 'Price', p.price ?? '', `${cash} placeholder="${ld.price} from the litter"`)}${fld('cash_price', 'Cash price', p.cash_price ?? '', `${cash} placeholder="${ld.cash_price} from the litter"`)}</div>
         <p class="hint">Leave both empty to use the litter’s price. The deposit is ${usd(ld.deposit)}.</p>`)}
+      ${box('Payments', `<p>Send one family a link that charges the amount you choose, by card on Stripe’s page.</p><button type="button" class="btn" data-do="paylink">Payment links</button>`)}
       ${box('Family', `<p>One of ${plural(kids(p.litter).length, 'puppy', 'puppies')} in ${link('litter', l.key, `${pair(ld)}’s litter`)}, born ${day(ld.born)}.</p>
         <p>Mom ${link('parent', ld.dam, nameOf(ld.dam))}</p><p>Dad ${link('parent', ld.sire, nameOf(ld.sire))}</p>`)}${box('Video', '<div data-vid></div>')}
       </div><div>${box('Photos', '<div data-ph></div>')}</div></div>`,
@@ -87,6 +88,7 @@ export function editPuppy(key) {
         const r = await post(`/api/puppies/${encodeURIComponent(key)}`, { ...v, ...ph.fields(p.photos), video, version: rec.version });
         await saved(() => `${r.record.doc.name} saved. ${after(r.record.doc)}`, { rec: ['puppies', r.record] });
       }));
+      on(el, 'paylink', () => payLinks(key));
       on(el, 'remove', async () => {
         if (!await ask(`Take ${p.name} off the list?`, '<p>This is for a puppy added by mistake. It has no photos, so it was never on the site.</p>', { yes: 'Take off', no: 'Keep', danger: true })) return;
         saving(me, 'Saving…', async () => { await post(`/api/puppies/${encodeURIComponent(key)}`, { remove: true, version: rec.version }); await saved(`${p.name} is off the list.`); });
@@ -94,6 +96,75 @@ export function editPuppy(key) {
     },
   });
 }
+// ---- payment links ---------------------------------------------------------------------------
+const cents = (c) => `$${(c / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const KINDS = [['deposit', 'A deposit'], ['full', 'The full price'], ['balance', 'The rest, after a deposit'], ['other', 'Something else']];
+const LINK_TAG = { open: ['active', 'Not paid yet'], paid: ['adopted', 'Paid'], cancelled: ['hidden', 'Off'], expired: ['hidden', 'Ran out'], taken: ['hidden', 'Off, already spoken for'] };
+const linkTable = (lines, total) => `<table class="plt">${lines.map(([t, c]) => `<tr><td>${esc(t)}</td><td>${cents(c)}</td></tr>`).join('')}<tr><th scope="row">The family pays</th><td>${cents(total)}</td></tr></table>`;
+/** Links for one puppy: make one for any amount, copy it, see whether it was paid, turn it off. */
+export function payLinks(key) {
+  const p = puppy(key).doc; const l = litter(p.litter).doc;
+  const start = { available: 'deposit', reserved: 'balance', adopted: 'other' }[p.status];
+  const does = {
+    deposit: p.status === 'available' ? `When it is paid, ${p.name} is marked Reserved by itself.` : `${p.name} stays Reserved.`,
+    full: `When it is paid, ${p.name} is marked Adopted by itself.`,
+    balance: `Paying it does not change ${p.name}. Mark ${p.name} Adopted when you are ready.`, other: `Paying it does not change ${p.name}.`,
+  };
+  open({
+    small: 'Payment link', title: p.name, narrow: true,
+    body: `${box('Make a link', `<label class="f">What it is for<select data-k="kind">${KINDS.filter(([k]) => p.status !== 'adopted' || k === 'balance' || k === 'other').map(([v, t]) => opt(v, t, start)).join('')}</select></label>
+        <div data-for="other">${fld('what', 'What the family sees', '', 'maxlength="80" placeholder="Delivery to Fort Wayne"')}</div>
+        <div class="g2"><div data-for="full balance">${fld('price', 'Price you agreed', p.price ?? l.price, 'inputmode="decimal" maxlength="10"')}</div>
+        <div data-for="balance">${fld('paid', 'Already paid', l.deposit, 'inputmode="decimal" maxlength="10"')}</div>
+        <div data-for="deposit">${fld('dep', 'Deposit', l.deposit, 'inputmode="decimal" maxlength="10"')}</div>
+        <div data-for="other">${fld('amount', 'Amount', '', 'inputmode="decimal" maxlength="10"')}</div></div>
+        <div data-for="other"><label class="ck"><input type="checkbox" data-k="tax"><span>Add the 7% Indiana sales tax</span></label></div>
+        <div data-sum aria-live="polite"></div><p class="hint" data-does></p>`)}
+      <section class="panel" data-links><p class="empty">Looking for links…</p></section>`,
+    foot: foot('', '<button type="button" class="btn" data-close>Close</button><button type="button" class="btn p" data-do="make">Make the link</button>'),
+    read: () => 0,
+    bind(el, me) {
+      const sent = () => { const v = values(el); return { ...v, amount: v.kind === 'deposit' ? v.dep : v.amount }; };
+      const show = () => {
+        const v = sent();
+        $$('[data-for]', el).forEach((x) => { x.hidden = !x.dataset.for.split(' ').includes(v.kind); });
+        const r = linkLines(p.name, v);
+        $('[data-sum]', el).innerHTML = r.error ? '' : linkTable(r.lines, r.total);
+        $('[data-does]', el).textContent = `${does[v.kind]} The link works once, for 14 days.`;
+      };
+      const list = (links, fresh) => {
+        const box_ = $('[data-links]', el);
+        box_.innerHTML = `<div class="strip"><h3>Links for ${esc(p.name)}</h3></div>${links.map((k) => `<div class="li${k.id === fresh ? ' fresh' : ''}"><div class="txt"><b>${cents(k.total)}</b> ${esc(k.lines[0][0])} <span class="tag ${LINK_TAG[k.state][0]}">${LINK_TAG[k.state][1]}</span>
+          <p>${k.state === 'paid' ? `Paid ${day(k.paid.slice(0, 10))}` : k.state === 'open' ? `Works until ${day(k.expires.slice(0, 10))}` : `Made ${day(k.created.slice(0, 10))}`}</p>
+          ${k.state === 'open' ? `<input class="plu" readonly value="${esc(k.url)}" aria-label="Payment link for ${cents(k.total)}">` : ''}</div>
+          ${k.state === 'open' ? `<div class="row"><button type="button" class="btn s p" data-copy="${esc(k.url)}">Copy</button><button type="button" class="btn s" data-off="${k.id}">Turn off</button></div>` : ''}</div>`).join('') || '<p class="empty">No links yet.</p>'}`;
+      };
+      el.addEventListener('input', show); el.addEventListener('change', show); show();
+      const path = `/api/puppies/${encodeURIComponent(key)}/links`;
+      api(path).then((r) => list(r.links)).catch((err) => { $('[data-links]', el).innerHTML = `<p class="empty">${esc(err.message)}</p>`; });
+      on(el, 'make', () => {
+        const v = sent(); const r = linkLines(p.name, v);
+        saving(me, 'Making…', async () => {
+          need(!r.error, r.error);
+          const made = await post(path, { kind: v.kind, price: v.price, paid: v.paid, amount: v.amount, what: v.what, tax: v.tax });
+          list(made.links, made.link.id);
+          $('.fresh', el).scrollIntoView({ block: 'center' });
+          toast('Link made. Copy it into a text or an email to the family.');
+        });
+      });
+      el.addEventListener('click', async (e) => {
+        const c = e.target.closest('[data-copy]'); const off = e.target.closest('[data-off]');
+        if (c) {
+          try { await navigator.clipboard.writeText(c.dataset.copy); toast('Link copied.'); } catch { $('.plu', c.closest('.li')).select(); toast('Press and hold the link to copy it.', { bad: true }); }
+        }
+        if (off && !me.busy && await ask('Turn off this link?', '<p>The family will not be able to pay with it. You can make another one.</p>', { yes: 'Turn off', no: 'Keep it', danger: true })) {
+          saving(me, 'Saving…', async () => { list((await post(path, { off: off.dataset.off })).links); toast('That link is off.'); });
+        }
+      });
+    },
+  });
+}
+
 const after = (p) => (waitOf(p) ? `${waitOf(p)}.` : next());
 const colors = () => `<datalist id="colors">${[...new Set(docs('puppies').map((x) => x.color).filter(Boolean))].map((c) => `<option value="${esc(c)}">`).join('')}</datalist>`;
 
