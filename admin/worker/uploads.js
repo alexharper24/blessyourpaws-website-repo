@@ -22,7 +22,7 @@ async function nextStem(env, file, rec) {
   // A breed can share a puppy's name, and their photos share a folder.
   const prefix = file === 'breeds' ? `breed-${rec.slug}` : rec.slug;
   const used = new Set([...(rec.photos || []), rec.photo].filter(Boolean));
-  for (const r of await db(env).all('SELECT stem FROM uploads WHERE stem LIKE ?', [`${prefix}-%`])) used.add(r.stem);
+  for (const r of await db(env).all('SELECT stem FROM uploads WHERE instr(stem, ?) = 1', [`${prefix}-`])) used.add(r.stem);
   let max = 0;
   const re = new RegExp(`^${prefix.replace(/[-]/g, '\\-')}-(\\d{2,3})$`);
   for (const s of used) {

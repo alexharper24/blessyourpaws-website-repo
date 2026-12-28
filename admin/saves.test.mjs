@@ -193,6 +193,20 @@ const photo = (t, file, key) => handleUpload(new Request('https://x/api/uploads'
   check('and undo leaves it', !u.ok && /paid for Joshua/.test(u.error), u);
 }
 
+// 9b. A payment with an id as long as Stripe's live ones (2026-12-27: D1 refused the lookup)
+{
+  const t = await setup();
+  const { paymentCleared } = await import('./worker/payments.js');
+  const e = await get(t, 'puppies', 'joshua');
+  put(t, 'puppies', 'joshua', { ...e.doc, status: 'available' });
+  const paid = { slug: 'joshua', pay: 'full', session: `cs_live_${'a1B2'.repeat(14)}`, live: true };
+  const env = { ...t.env, GITHUB_TOKEN: '' };
+  const r = await paymentCleared(env, paid).catch((err) => ({ error: err.message }));
+  check('a full payment marks adopted', r.now === 'adopted' && (await get(t, 'puppies', 'joshua')).doc.status === 'adopted', r);
+  const again = await paymentCleared(env, paid).catch((err) => ({ error: err.message }));
+  check('and the same one again changes nothing', again.outcome === 'repeat', again);
+}
+
 // 10. The breed rule by itself
 {
   const breeds = [{ slug: 'mb', name: 'Munchkin', mix: ['Mini Multi Gen Bernedoodle', 'Cavalier'] }, { slug: 'd', name: 'Doberman', mix: [] }];

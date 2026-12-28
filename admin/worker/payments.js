@@ -82,7 +82,9 @@ export async function paymentCleared(env, { slug: paid, pay, session, live }) {
   const was = rec.doc.status;
   if (!target) return { outcome: 'no-change', name, was };
 
-  const seen = await db(env).all("SELECT id FROM audit WHERE actor = 'stripe' AND detail LIKE ?", [`%${session}%`]);
+  // instr, never LIKE: D1 refuses a LIKE pattern over 50 bytes and a live session id is longer, which
+  // failed every live payment here until 2026-12-27.
+  const seen = await db(env).all("SELECT id FROM audit WHERE actor = 'stripe' AND instr(detail, ?) > 0 LIMIT 1", [String(session)]);
   if (seen.length) return { outcome: 'repeat', name, was };
   if (RANK[was] >= RANK[target]) {
     // A deposit on a puppy someone else has already reserved is the case the owner must hear about.

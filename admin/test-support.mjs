@@ -19,13 +19,17 @@ const blobSha = (text) => createHash('sha1').update(`blob ${Buffer.byteLength(te
 
 /** A D1 binding over node:sqlite. batch() is one transaction, as D1's is. */
 export function d1Stub(sqlite) {
+  // D1 refuses a LIKE or GLOB pattern over 50 bytes, where node:sqlite allows 50,000.
+  const limit = (sql, a) => {
+    if (/\b(LIKE|GLOB)\b/i.test(sql) && a.some((v) => typeof v === 'string' && Buffer.byteLength(v) > 50)) throw new Error('D1_ERROR: LIKE or GLOB pattern too complex: SQLITE_ERROR');
+  };
   const bound = (sql, a) => ({
     all: async () => ({ results: sqlite.prepare(sql).all(...a) }),
     run: async () => ({ meta: { changes: Number(sqlite.prepare(sql).run(...a).changes) } }),
     now: () => ({ meta: { changes: Number(sqlite.prepare(sql).run(...a).changes) } }),
   });
   return {
-    prepare: (sql) => ({ bind: (...a) => bound(sql, a) }),
+    prepare: (sql) => ({ bind: (...a) => { limit(sql, a); return bound(sql, a); } }),
     batch: async (list) => {
       sqlite.exec('BEGIN');
       try { const out = list.map((s) => s.now()); sqlite.exec('COMMIT'); return out; } catch (e) { sqlite.exec('ROLLBACK'); throw e; }
