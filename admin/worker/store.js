@@ -113,7 +113,7 @@ function ownPrice(body, deposit) {
 function oneOf(v, list, msg) { if (!list.includes(v)) no(msg); return v; }
 
 async function sameName(env, litter, name, not) {
-  const same = (await all(env, 'puppies')).find((p) => p.doc.litter === litter && p.key !== not && p.doc.name.toLowerCase() === name.toLowerCase());
+  const same = (await all(env, 'puppies')).find((p) => p.doc.litter === litter && !p.doc.off && p.key !== not && p.doc.name.toLowerCase() === name.toLowerCase());
   if (same) no(`There is already a puppy called ${same.doc.name} in this litter.`);
 }
 
@@ -121,9 +121,18 @@ export async function updatePuppy(env, slug, body, actor) {
   const cur = await getRecord(env, 'puppies', slug);
   const d = cur.doc;
   if (body.remove) {
-    if (d.photos.length) no('A puppy that has had a photo stays, so its page never goes missing. Mark it adopted instead.');
+    if (d.off) no(`${d.name} is already off the list.`);
+    // One that has had photos keeps its record and its photos, so it can come back. The site is
+    // built without it, and its page sends people to the list (scaffold.py, REMOVED).
+    if (d.photos.length) return save(env, 'puppies', cur, { off: true }, body, actor, 'off');
     return commit(env, [{ remove: 'puppies', key: slug, version: Number(body.version), action: 'remove-puppy', detail: `${d.name}, added by mistake` }], actor);
   }
+  if (body.restore) {
+    if (!d.off) no(`${d.name} is already on the list.`);
+    await sameName(env, d.litter, d.name, slug);
+    return save(env, 'puppies', cur, { off: undefined }, body, actor, 'unretire');
+  }
+  if (d.off) no(`${d.name} was taken off the list. Bring ${d.name} back first, from the litter.`);
   const ch = {};
   if ('name' in body) {
     ch.name = text(body.name, 'Name', 40, { required: true, was: d.name });
@@ -215,7 +224,7 @@ export async function addPuppies(env, slug, body, actor) {
   const rows = body.rows;
   if (!Array.isArray(rows) || !rows.length) no('Add at least one puppy.');
   if (rows.length > 16) no('That is more than 16 puppies. Check the count.');
-  const here = (await all(env, 'puppies')).filter((p) => p.doc.litter === slug);
+  const here = (await all(env, 'puppies')).filter((p) => p.doc.litter === slug && !p.doc.off);
   // Named from two phones at once, an unnamed litter would come out twice over.
   if (Number.isInteger(body.had) && body.had !== here.length) no('Puppies were added to this litter since you opened this. Close it and check the litter first.', 409);
   const names = new Set(here.map((p) => p.doc.name.toLowerCase()));
@@ -389,7 +398,7 @@ export async function updateLitter(env, slug, body, actor) {
     ch.photo_alt = text(body.photo_alt, 'Photo description', 140, { required: true, was: d.photo_alt });
   }
   if ('price' in body || 'cash_price' in body || 'deposit' in body) Object.assign(ch, money(body, d));
-  const pups = (await all(env, 'puppies')).filter((p) => p.doc.litter === slug);
+  const pups = (await all(env, 'puppies')).filter((p) => p.doc.litter === slug && !p.doc.off);
   // The deposit is always the litter's, so it has to stay under each puppy's own cash price too.
   const deposit = ch.deposit || d.deposit;
   const low = body.clear_prices ? null : pups.find((p) => p.doc.cash_price && p.doc.status !== 'adopted' && deposit >= p.doc.cash_price);

@@ -122,7 +122,10 @@ def _data(name):
 # An expected litter (or one that did not happen) has no birth date and nothing to show, so the
 # site is built as if it were not there. Its puppies only exist once its birth is recorded.
 LITTERS = [l for l in _data("litters") if l["status"] in ("current", "past")]
-PUPPIES = _data("puppies")
+# A puppy taken off with Remove in the editor stays in the file, photos and all, and the site is
+# built as if it were not there. Its page sends people on to the list (REMOVED, in _redirects).
+REMOVED = [p for p in _data("puppies") if p.get("off")]
+PUPPIES = [p for p in _data("puppies") if not p.get("off")]
 ADULTS = {a["slug"]: a for a in _data("adults")}
 REVIEWS = [r for r in _data("reviews") if not r.get("hidden")]
 LITTER = {l["slug"]: l for l in LITTERS}
@@ -5778,6 +5781,15 @@ def build_retired():
         lines += [f"/puppy-{slug}      /{to}  301", f"/puppy-{slug}.html /{to}  301"]
         if os.path.exists(f"puppy-{slug}.html"):
             os.remove(f"puppy-{slug}.html")
+    for p in REMOVED:
+        lt = LITTER.get(p["litter"])
+        to = listing(breed_of(lt)) if lt and breed_of(lt)["status"] == "active" else "puppies"
+        for old in [p["slug"], *p.get("former", [])]:
+            if old in PUP:
+                continue
+            lines += [f"/puppy-{old}      /{to}  301", f"/puppy-{old}.html /{to}  301"]
+            if os.path.exists(f"puppy-{old}.html"):
+                os.remove(f"puppy-{old}.html")
     # A puppy named after its page was public ("Boy 1") moved to an address with its name.
     live = {p["slug"]: f"puppy-{p['slug']}" for p in PUPPIES if f"puppy-{p['slug']}.html" in GENERATED}
     for p in PUPPIES:

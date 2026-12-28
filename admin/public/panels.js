@@ -2,20 +2,27 @@
 
 import {
   $, $$, api, ask, box, cash, close, closeAll, day, dirty, drop, esc, fld, isOpen, onFail, onceId, open, opt, plural, post, saving, seg, tag, toast, todayHere, top, usd, values,
-} from './ui.js?v=9';
-import { photoBox, pic } from './photos.js?v=9';
-import { videoBox } from './video.js?v=9';
+} from './ui.js?v=10';
+import { photoBox, pic } from './photos.js?v=10';
+import { videoBox } from './video.js?v=10';
 import {
   adult, breedNames, breedOf, breedRec, docs, g, kids, litter, litters, load, next, pair, parents, puppy, review, nameOf, waitOf,
-} from './state.js?v=9';
-import { linkLines, andList, breedNeeds, breedOfPair, daysBetween, factOf, goHome, isDate, litterClash, longDate, parentWaits, plainStory, plusDays } from './rules.js?v=9';
+} from './state.js?v=10';
+import { linkLines, andList, breedNeeds, breedOfPair, daysBetween, factOf, goHome, isDate, litterClash, longDate, parentWaits, plainStory, plusDays } from './rules.js?v=10';
 
 let render = () => {};
 export const onRender = (fn) => { render = fn; };
 
 const SEX = [['Boy', 'Boy'], ['Girl', 'Girl']];
 const STATUS = [['available', 'Available'], ['reserved', 'Reserved'], ['adopted', 'Adopted']];
-const foot = (left, right) => `<div class="row">${left}</div><div class="row">${right}</div>`;
+const foot = (left, right) => `${left ? `<div class="row more">${left}</div>` : ''}<div class="row ends">${right}</div>`;
+/** The right of a panel's header: the status, then the page on the site. Teapup's editor has the same. */
+const view = (path) => (path ? `<a href="${esc(g.S.site)}/${esc(path)}" target="_blank" rel="noopener">View on the site</a>` : '');
+// The sites she may post a puppy on. The tag names the site by its own address, so Google Analytics
+// files the visit with that site's other visits. The same list as Teapup's editor.
+const LISTING = [['PuppyFinder', 'puppyfinder.com'], ['Puppy Connection', 'puppy-connection.com'], ['Puppies.com', 'puppies.com'],
+  ['Lancaster Puppies', 'lancasterpuppies.com'], ['AKC Marketplace', 'marketplace.akc.org'], ['Hoobly', 'hoobly.com'], ['Puppys R Us', 'puppysrus.com']];
+const listingLinks = (key) => `<details class="dl"><summary>Listing links</summary><div class="dm"><p>Copy this puppy’s link for the site you are posting on.</p>${LISTING.map(([t, s]) => `<button type="button" class="btn" data-list="${esc(`${g.S.site}/puppy-${key}?utm_source=${s}&utm_medium=referral&utm_campaign=${encodeURIComponent(key)}`)}">${esc(t)}</button>`).join('')}</div></details>`;
 const cancel = '<button type="button" class="btn" data-close>Cancel</button>';
 const main = (t, a = 'save') => `<button type="button" class="btn p" data-do="${a}">${t}</button>`;
 const on = (el, a, fn) => $$(`[data-do="${a}"]`, el).forEach((b) => b.addEventListener('click', fn));
@@ -53,22 +60,23 @@ export function openRecord(kind, key) {
 
 // ---- puppies -------------------------------------------------------------------------------
 export function editPuppy(key) {
-  const rec = puppy(key); const p = rec.doc;
+  let rec = puppy(key); const p = rec.doc;
   const l = litter(p.litter); const ld = l.doc; const wait = waitOf(p);
   let ph; let vid;
+  const heading = (s) => `${wait ? '<span class="tag hidden">Not on the site</span>' : tag(s)}${wait ? '' : view(`puppy-${key}`)}${wait || s !== 'available' ? '' : listingLinks(key)}`;
+  const hold = (s) => (s === 'adopted' ? '' : s === 'reserved' ? 'Clear reservation' : 'Mark reserved');
   open({
-    small: `${breedOf(ld).name}, ${p.sex.toLowerCase()}`, title: p.name,
+    small: `${breedOf(ld).name}, ${p.sex.toLowerCase()}`, title: p.name, extra: heading(p.status),
     body: `${wait ? `<p class="say w">${esc(wait)}.</p>` : ''}<div class="cols"><div>
       ${box('The puppy', `<div class="g2">${fld('name', 'Name', p.name, 'maxlength="40"')}<div class="f">Boy or girl${seg('sex', SEX, p.sex, 'Boy or girl')}</div></div>
         ${fld('color', 'Color', p.color, 'maxlength="60" list="colors"')}${colors()}${fld('note', 'Short note', p.note, 'maxlength="200" placeholder="Optional, in bold on the page"')}`)}
       ${box('On the site', `<div class="f">Status${seg('status', STATUS, p.status, 'Status')}</div>
         <div class="g2">${fld('price', 'Price', p.price ?? '', `${cash} placeholder="${ld.price} from the litter"`)}${fld('cash_price', 'Cash price', p.cash_price ?? '', `${cash} placeholder="${ld.cash_price} from the litter"`)}</div>
         <p class="hint">Leave both empty to use the litter’s price. The deposit is ${usd(ld.deposit)}.</p>`)}
-      ${box('Payments', `<div class="side"><p>Send one family a link that charges the amount you choose, by card on Stripe’s page.</p><button type="button" class="btn" data-do="paylink">Payment links</button></div>`)}
-      </div><div>${box('Photos', '<div data-ph></div>')}${box('Video', '<div data-vid></div>')}
+      ${box('Video', '<div data-vid></div>')}</div><div>${box('Photos', '<div data-ph></div>')}
       ${box('Family', `<p>One of ${plural(kids(p.litter).length, 'puppy', 'puppies')} in ${link('litter', l.key, `${pair(ld)}’s litter`)}, born ${day(ld.born)}.</p>
         <p class="kin"><span>Mom ${link('parent', ld.dam, nameOf(ld.dam))}</span><span>Dad ${link('parent', ld.sire, nameOf(ld.sire))}</span></p>`)}</div></div>`,
-    foot: foot(p.photos.length ? (wait ? '' : `<a class="btn t" href="${esc(g.S.site)}/puppy-${esc(key)}" target="_blank" rel="noopener">View on the site</a>`) : '<button type="button" class="btn t" data-do="remove">Added by mistake</button>', cancel + main('Save')),
+    foot: foot(`<button type="button" class="btn" data-do="hold" ${hold(p.status) ? '' : 'hidden'}>${hold(p.status)}</button><button type="button" class="btn" data-do="paylink">Payment link</button><button type="button" class="btn d" data-do="remove">Remove</button>`, cancel + main('Save')),
     read: (el) => ({ ...values(el), ph: ph.key(), vid: vid.key() }),
     bind(el, me) {
       vid = videoBox($('[data-vid]', el), { name: p.video, site: g.S.site, byHand: key === 'eden' && !p.video });
@@ -89,12 +97,36 @@ export function editPuppy(key) {
         await saved(() => `${r.record.doc.name} saved. ${after(r.record.doc)}`, { rec: ['puppies', r.record] });
       }));
       on(el, 'paylink', () => payLinks(key));
+      // Saved at once, as on the puppy's card. Anything else typed in the panel stays typed.
+      on(el, 'hold', () => saving(me, 'Saving…', async () => {
+        const to = rec.doc.status === 'reserved' ? 'available' : 'reserved';
+        rec = (await post(`/api/puppies/${encodeURIComponent(key)}`, { status: to, version: rec.version })).record;
+        put('puppies', rec); render();
+        $$('[data-seg=status] button', el).forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === to));
+        me.snap = JSON.stringify({ ...JSON.parse(me.snap), status: to });
+        $('.dx', el).innerHTML = heading(to); $('[data-do=hold]', el).textContent = hold(to);
+        toast(`${p.name} is ${to}${to === 'available' ? ' again' : ''}. ${after(rec.doc)}`);
+      }));
+      $('.dh', el).addEventListener('click', async (e) => {
+        const b = e.target.closest('[data-list]'); if (!b) return;
+        try { await navigator.clipboard.writeText(b.dataset.list); $('.dl', el).open = false; toast(`${b.textContent} link copied.`); } catch { await ask(`The ${b.textContent} link`, `<textarea readonly rows="4" class="copy">${esc(b.dataset.list)}</textarea>`, { yes: 'Done', no: '', safe: 'yes' }); }
+      });
       on(el, 'remove', async () => {
-        if (!await ask(`Take ${p.name} off the list?`, '<p>This is for a puppy added by mistake. It has no photos, so it was never on the site.</p>', { yes: 'Take off', no: 'Keep', danger: true })) return;
-        saving(me, 'Saving…', async () => { await post(`/api/puppies/${encodeURIComponent(key)}`, { remove: true, version: rec.version }); await saved(`${p.name} is off the list.`); });
+        const seen = p.photos.length > 0;
+        if (!await ask(`Remove ${p.name}?`, seen ? `<p>${esc(p.name)} comes off the site and off your lists, and anyone who opens the old page sees your puppies instead. The photos are kept.</p><p>For a puppy who has gone to a family, choose Adopted instead, which keeps the page up. You can bring ${esc(p.name)} back from the litter.</p>`
+          : `<p>${esc(p.name)} has no photos and was never on the site.</p>`, { yes: 'Remove', no: 'Keep', danger: true })) return;
+        saving(me, 'Saving…', async () => { await post(`/api/puppies/${encodeURIComponent(key)}`, { remove: true, version: rec.version }); await saved(`${p.name} is off the list. ${seen ? next() : ''}`.trim(), { act: seen ? ['Undo', () => bringBack(key)] : null }); });
       });
     },
   });
+}
+/** A removed puppy goes back where it was. */
+async function bringBack(key) {
+  const r = g.S.removed.find((x) => x.key === key); if (!r) return;
+  try {
+    await post(`/api/puppies/${encodeURIComponent(key)}`, { restore: true, version: r.version });
+    await load(); render(); toast(`${r.doc.name} is back. ${next()}`);
+  } catch (err) { toast(err.message, { bad: true }); }
 }
 // ---- payment links ---------------------------------------------------------------------------
 const cents = (c) => `$${(c / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -111,8 +143,8 @@ export function payLinks(key) {
     balance: `Paying it does not change ${p.name}. Mark ${p.name} Adopted when you are ready.`, other: `Paying it does not change ${p.name}.`,
   };
   open({
-    small: 'Payment link', title: p.name, narrow: true,
-    body: `${box('Make a link', `<label class="f">What it is for<select data-k="kind">${KINDS.filter(([k]) => p.status !== 'adopted' || k === 'balance' || k === 'other').map(([v, t]) => opt(v, t, start)).join('')}</select></label>
+    small: 'Payment link', title: p.name, extra: tag(p.status),
+    body: `<div class="cols"><div>${box('Make a link', `<label class="f">What it is for<select data-k="kind">${KINDS.filter(([k]) => p.status !== 'adopted' || k === 'balance' || k === 'other').map(([v, t]) => opt(v, t, start)).join('')}</select></label>
         <div data-for="other">${fld('what', 'What the family sees', '', 'maxlength="80" placeholder="Delivery to Fort Wayne"')}</div>
         <div class="g2"><div data-for="full balance">${fld('price', 'Price you agreed', p.price ?? l.price, 'inputmode="decimal" maxlength="10"')}</div>
         <div data-for="balance">${fld('paid', 'Already paid', l.deposit, 'inputmode="decimal" maxlength="10"')}</div>
@@ -120,7 +152,7 @@ export function payLinks(key) {
         <div data-for="other">${fld('amount', 'Amount', '', 'inputmode="decimal" maxlength="10"')}</div></div>
         <div data-for="other"><label class="ck"><input type="checkbox" data-k="tax"><span>Add the 7% Indiana sales tax</span></label></div>
         <div data-sum aria-live="polite"></div><p class="hint" data-does></p>`)}
-      <section class="panel" data-links><p class="empty">Looking for links…</p></section>`,
+      </div><div><section class="panel" data-links><p class="empty">Looking for links…</p></section></div></div>`,
     foot: foot('', '<button type="button" class="btn" data-close>Close</button><button type="button" class="btn p" data-do="make">Make the link</button>'),
     read: () => 0,
     bind(el, me) {
@@ -309,19 +341,20 @@ export function editParent(key, role, picked) {
   const once = onceId(); let ph;
   open({
     small: rec ? `${a.breed}, ${w}` : `New ${w}`, title: rec ? a.name : `Add a ${w}`,
+    extra: rec ? (waits.length ? '<span class="tag hidden">Not on the site</span>' : `${tag(a.status)}${a.status === 'active' ? view('parents') : ''}`) : '',
     body: `${picked ? `<p class="back">Saving takes you back with ${a.role === 'Mom' ? 'her' : 'him'} picked. Everything you typed is kept.</p>` : ''}
       ${waits.length ? `<p class="say w">Not on the parents page until there is ${esc(waits.join(' and '))}.</p>` : ''}<div class="cols"><div>
       ${box('The dog', `<div class="g2">${fld('name', 'Name', a.name, 'maxlength="40"')}${fld('registered_name', 'Registered name', a.registered_name || '', 'maxlength="80" placeholder="Optional"')}</div>
         ${fld('breed', 'Breed', a.breed, 'maxlength="60" list="dogbreeds"')}<datalist id="dogbreeds">${breedNames().map((b) => `<option value="${esc(b)}">`).join('')}</datalist>
         <div class="g2">${fld('weight', 'Weight', factOf(a, 'Weight'), 'maxlength="60" placeholder="22 lbs"')}${fld('color', 'Color', factOf(a, 'Color'), 'maxlength="60"')}</div>
         <div class="f">Whose dog${seg('own', [['yes', 'Our own'], ['no', 'Outside stud']], a.outside_stud ? 'no' : 'yes', 'Whose dog')}</div><p class="hint">The site never says an outside stud lives with you.</p>`)}
+      ${rec ? box('Litters', mine.map((l) => `<p>${link('litter', l.key, pair(l.doc))}, ${l.doc.born ? `born ${day(l.doc.born)}` : `due ${day(l.doc.due)}`}</p>`).join('') || '<p class="hint">None yet.</p>') : ''}
       ${box('About', `<label class="f">A few sentences<textarea data-k="story" maxlength="1200" rows="5">${esc(plainStory(a.story))}</textarea></label>`)}
       </div><div>${box('Photo', '<div data-ph></div>')}
       ${box('Health records', `${other.map(([k, i]) => fld(`fact${i}`, `${esc(k)}, on the card`, a.facts[i][1], 'maxlength="80"')).join('')}
         ${lines.map(([k, i]) => `<label class="f">${esc(k.replace(/:$/, ''))}<textarea data-k="health${i}" maxlength="400" rows="3">${esc(a.health[i][1])}</textarea></label>`).join('')}
         ${a.records.map(([t, u]) => `<p><a href="${esc(/^https?:/.test(u) ? u : `${g.S.site}/${u}`)}" target="_blank" rel="noopener">${esc(t)}</a></p>`).join('')}
-        <p class="hint">${a.records.length ? 'Send a new record to Alex to add it.' : 'None yet. A test result shows on the site only with its record. Send it to Alex and he adds both.'}</p>`)}
-      ${rec ? box('Litters', mine.map((l) => `<p>${link('litter', l.key, pair(l.doc))}, ${l.doc.born ? `born ${day(l.doc.born)}` : `due ${day(l.doc.due)}`}</p>`).join('') || '<p class="hint">None yet.</p>') : ''}</div></div>`,
+        <p class="hint">${a.records.length ? 'Send a new record to Alex to add it.' : 'None yet. A test result shows on the site only with its record. Send it to Alex and he adds both.'}</p>`)}</div></div>`,
     foot: foot(rec ? `<button type="button" class="btn" data-do="retire">${a.status === 'retired' ? 'Bring back' : 'Retire'}</button>` : '', cancel + main(rec ? 'Save' : `Add ${w}${picked ? ' and go back' : ''}`)),
     read: (el) => ({ ...values(el), ph: ph.key() }),
     bind(el, me) {
@@ -366,12 +399,12 @@ const prices3 = (d = {}) => `<div class="g3">${fld('price', 'Price', d.price ?? 
 export function newLitter(pick = {}) {
   const once = onceId();
   open({
-    small: 'New litter', title: 'Start a litter', narrow: true,
-    body: `${box('Parents', `<div class="pickrow">${parentPick('dam', 'Mom', pick.dam)}${parentPick('sire', 'Dad', pick.sire)}</div><label class="f">Breed<select data-k="breed">${breedOpts('')}</select></label><div data-say></div>`)}
+    small: 'New litter', title: 'Start a litter',
+    body: `<div class="cols"><div>${box('Parents', `<div class="pickrow">${parentPick('dam', 'Mom', pick.dam)}${parentPick('sire', 'Dad', pick.sire)}</div><label class="f">Breed<select data-k="breed">${breedOpts('')}</select></label><div data-say></div>`)}</div><div>
       ${box('Have they been born?', `${seg('here', [['no', 'Not yet'], ['yes', 'Yes, they are here']], 'no', 'Have they been born?')}
         <div data-no><div class="g2">${fld('due', 'Due', '', 'type="date"')}</div><p class="hint">Only you see an expected litter. Nothing shows on the site until the puppies are here and have photos.</p></div>
         <div data-yes hidden><div class="g3">${fld('born', 'Born', '', `type="date" max="${today()}"`)}${fld('boys', 'Boys', '', 'inputmode="numeric" maxlength="2"')}${fld('girls', 'Girls', '', 'inputmode="numeric" maxlength="2"')}</div><p class="hint">Next you name the puppies.</p></div>`)}
-      ${box('Prices for this litter', `${prices3()}<p class="hint">Left empty, they come from the breed.</p>`)}`,
+      ${box('Prices for this litter', `${prices3()}<p class="hint">Left empty, they come from the breed.</p>`)}</div></div>`,
     foot: foot('', cancel + main('Start the litter')),
     bind(el, me) {
       follow(el, me, false, (v, u) => {
@@ -450,20 +483,28 @@ export function namePuppies(key, sexes = []) {
   if (sexes.length) me.snap = '';   // the counts she typed are not saved until this is
 }
 
+/** A litter's puppies, two to a row, each one a button that opens it. Removed ones sit below. */
+function litterPups(l, mine, key) {
+  const off = g.S.removed.filter((p) => p.doc.litter === key);
+  return `<section class="panel"><div class="strip"><h3>Puppies</h3>${l.status === 'current' ? '<button type="button" class="btn s" data-do="add">Add a puppy</button>' : ''}</div><div class="pb">
+    ${mine.length ? `<div class="lps">${mine.map((p) => `<button type="button" data-rec="puppy" data-id="${esc(p.key)}">${thumb(p.doc)}<span><b>${esc(p.doc.name)}</b>${tag(p.doc.status)}</span></button>`).join('')}</div>` : '<p>No puppies here yet.</p>'}
+    ${off.length ? `<p class="hint gap">Removed: ${off.map((p) => `${esc(p.doc.name)} <button type="button" class="lk" data-back="${esc(p.key)}">Bring back</button>`).join(', ')}</p>` : ''}</div></section>`;
+}
 export function editLitter(key) {
   const rec = litter(key); const l = rec.doc; const exp = l.status === 'expecting'; const mine = kids(key);
   const own = mine.filter((p) => 'price' in p.doc && p.doc.status !== 'adopted');
+  const folks = `<p class="kin"><span>Mom ${link('parent', l.dam, nameOf(l.dam))}</span><span>Dad ${link('parent', l.sire, nameOf(l.sire))}</span></p>`;
   let ph;
   open({
-    small: breedOf(l).name, title: pair(l), narrow: true,
-    body: `${box('Family', `<p>Mom ${link('parent', l.dam, nameOf(l.dam))}</p><p>Dad ${link('parent', l.sire, nameOf(l.sire))}</p>`)}
-      ${exp ? box('Due', `<div class="g2">${fld('due', 'Due', l.due, 'type="date"')}</div>`)
-    : box('Dates', `<div class="g2">${fld('born', 'Born', l.born, `type="date" max="${today()}"`)}${fld('home', 'Goes home', l.home, 'type="date"')}</div><p class="hint">Goes home moves with Born unless you change it. From that day the site says Ready now.</p>`)}
+    small: `${breedOf(l).name} litter`, title: pair(l),
+    extra: exp ? tag('expecting') : l.status === 'past' ? tag('past') : `<span class="tag available">Born</span>${breedOf(l).status === 'active' ? view(breedOf(l).page || `${breedOf(l).slug}-puppies`) : ''}`,
+    body: `<div class="cols"><div>${exp ? box('Parents and due date', `${folks}<div class="g2">${fld('due', 'Due', l.due, 'type="date"')}</div>`)
+    : box('Parents and dates', `${folks}<div class="g2">${fld('born', 'Born', l.born, `type="date" max="${today()}"`)}${fld('home', 'Goes home', l.home, 'type="date"')}</div><p class="hint">Goes home moves with Born unless you change it. From that day the site says Ready now.</p>`)}
       ${box('Prices for this litter', `${prices3(l)}${own.length ? `<label class="ck"><input type="checkbox" data-k="clear_prices"><span>Use these for ${esc(own.map((p) => p.doc.name).join(' and '))} too, who ${own.length === 1 ? 'has a separate price' : 'have separate prices'} now.</span></label>` : ''}`)}
-      ${box('Grown-up size', `${fld('size', 'Expected size', l.size, 'maxlength="40" placeholder="15 to 24 lbs"')}<p class="hint">Shown with the parents’ own weights.</p>`)}
-      ${exp ? '' : box('Litter photo', `<div data-ph></div>${fld('photo_alt', 'What the photo shows', l.photo_alt || '', 'maxlength="140" placeholder="The litter asleep on a blanket"')}<p class="hint">Read aloud to people who cannot see it. Until there is a litter photo, the first puppy’s photo is used.</p>`)}
+      ${exp ? '</div><div>' : ''}${box('Grown-up size', `${fld('size', 'Expected size', l.size, 'maxlength="40" placeholder="15 to 24 lbs"')}<p class="hint">Shown with the parents’ own weights.</p>`)}
       ${box('How the site describes the parents', `<label class="f">In a sentence<textarea data-k="parents_phrase" rows="2" maxlength="200">${esc(l.parents_phrase)}</textarea></label><label class="f">In a few words<textarea data-k="parents_short" rows="2" maxlength="120">${esc(l.parents_short)}</textarea></label>`)}
-      ${mine.length ? `<section class="panel"><div class="strip"><h3>Puppies</h3>${l.status === 'current' ? '<button type="button" class="btn s" data-do="add">Add a puppy</button>' : ''}</div>${mine.map((p) => `<div class="li">${thumb(p.doc)}<div class="txt"><b>${esc(p.doc.name)}</b> ${tag(p.doc.status)}<p>${esc([p.doc.sex, p.doc.color].filter(Boolean).join(', '))}</p></div><button type="button" class="btn s" data-rec="puppy" data-id="${esc(p.key)}">Open</button></div>`).join('')}</section>` : ''}`,
+      ${exp ? '' : `</div><div>${litterPups(l, mine, key)}`}${exp ? '' : box('Litter photo', `<div data-ph></div>${fld('photo_alt', 'What the photo shows', l.photo_alt || '', 'maxlength="140" placeholder="The litter asleep on a blanket"')}<p class="hint">Read aloud to people who cannot see it. Until there is a litter photo, the first puppy’s photo is used.</p>`)}
+      </div></div>`,
     foot: foot({ current: '<button type="button" class="btn" data-do="past">Move to past litters</button>', past: '<button type="button" class="btn" data-do="current">Bring back</button>', expecting: '<button type="button" class="btn" data-do="off">Not happening</button>' }[l.status] || '', cancel + main('Save')),
     read: (el) => ({ ...values(el), ph: ph ? ph.key() : 0 }),
     bind(el, me) {
@@ -477,6 +518,7 @@ export function editLitter(key) {
         b.addEventListener('change', () => { if (follows && isDate(b.value)) h.value = h.value ? plusDays(b.value, gap) : goHome(b.value, weeks); });
       }
       on(el, 'add', () => go(addPuppy, key));
+      $$('[data-back]', el).forEach((b) => b.addEventListener('click', async () => { if (await closeAll()) { await bringBack(b.dataset.back); editLitter(key); } }));
       on(el, 'save', () => saving(me, 'Saving…', async () => {
         const v = values(el);
         const fresh = ph && ph.waiting();
@@ -516,6 +558,7 @@ export function editBreed(key) {
   const WHAT = { active: 'Its page, links and waitlist choice are on.', coming: 'Its page and waitlist choice are on, with no puppies yet.', hidden: 'Nothing about this breed shows.' };
   open({
     small: rec ? 'Breed' : 'New breed', title: rec ? b.name : 'Add a breed',
+    extra: rec ? `${tag(b.status)}${b.status === 'hidden' ? '' : view(b.page || `${b.slug}-puppies`)}` : '',
     body: `<div class="cols"><div>
       ${box('The breed', `<div class="g2">${fld('name', 'Name', b.name, `maxlength="50" ${guides ? 'readonly' : ''}`)}${fld('plural', 'More than one', b.plural, 'maxlength="60"')}</div><div class="g2 wide">${fld('m1', 'First parent breed', b.mix[0] || '', 'maxlength="60" list="dogbreeds"')}${fld('m2', 'Second parent breed', b.mix[1] || '', 'maxlength="60" list="dogbreeds"')}</div>
         <datalist id="dogbreeds">${breedNames().map((x) => `<option value="${esc(x)}">`).join('')}</datalist><p class="hint">Pick a mom and dad of these breeds and the litter is named for you.${guides ? ' The guide pages use this name, so Alex changes it.' : ''}</p>`)}
@@ -575,6 +618,7 @@ export function editReview(key) {
   const rec = key && review(key); const r = rec ? rec.doc : { title: '', quote: '', attribution: '' }; const once = onceId();
   open({
     small: rec ? 'Review' : 'New review', title: rec ? r.title || r.attribution : 'Add a review', narrow: true,
+    extra: rec ? `${tag(r.hidden ? 'hidden' : 'active')}${r.hidden ? '' : view('reviews')}` : '',
     body: box('The review', `<label class="f">Word for word, as the family wrote it<textarea data-k="quote" rows="6" maxlength="1500">${esc(r.quote)}</textarea></label>
       ${fld('attribution', 'Who it is from', r.attribution, 'maxlength="120" placeholder="Brenda, who reserved Tirzah"')}${fld('title', 'Title', r.title, 'maxlength="80" placeholder="Optional"')}
       ${rec ? `<label class="ck"><input type="checkbox" data-k="hidden" ${r.hidden ? 'checked' : ''}><span>Hide this review from the site</span></label>` : ''}`),

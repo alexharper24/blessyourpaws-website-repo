@@ -26,7 +26,8 @@ A family who pays the deposit or the full price online does this for you. The pu
 site within a few minutes and you get an email. You have nothing to send.
 
 For a payment by phone or in cash, open **Puppies and litters** and tap **Reserve** or **Adopted** on
-the puppy's card. If you tapped the wrong one, tap **Undo** in the message that comes up.
+the puppy's card. If you tapped the wrong one, tap **Undo** in the message that comes up. With the puppy
+open, **Mark reserved** and **Clear reservation** at the bottom do the same.
 
 **Copy who is left** gives you a short list of the puppies still for sale, ready to paste in a text.
 
@@ -34,7 +35,7 @@ the puppy's card. If you tapped the wrong one, tap **Undo** in the message that 
 
 When you agree on a price or a deposit with a family, you can send them a link for that exact amount.
 
-1. Open **Puppies and litters** and tap **Payment link** on the puppy's card.
+1. Tap **Payment link** on the puppy's card, or at the bottom when the puppy is open.
 2. Choose what it is for: a deposit, the full price, the rest after a deposit, or something else such as
    delivery.
 3. Type the amount. The editor adds the 7% sales tax where it belongs and shows what the family pays.
@@ -46,6 +47,12 @@ longer want.
 
 You do not have to change the puppy's price first. If you do change it, families pay the new price as
 soon as you save. If someone already has the payment page open, ask them to close it and start again.
+
+## Links for listing sites
+
+Open an available puppy and tap **Listing links** at the top. Tap the site you are posting on, such as
+PuppyFinder, and the puppy's link is copied, ready to paste into your listing. Each site has its own link,
+so Alex can see which ones bring families. **View on the site** beside it opens the puppy's page.
 
 ## To add a puppy
 
@@ -59,6 +66,12 @@ If the mom or dad is not in the list, tap **Add a mom** or **Add a dad** beside 
 back with everything you typed still there.
 
 A puppy shows on the site once it has a photo and a color.
+
+## To take a puppy off
+
+Open the puppy and tap **Remove** at the bottom. The puppy comes off the site and off your lists, and
+anyone with the old link sees your puppies instead. The photos are kept. To undo it, open the litter and
+tap **Bring back**. For a puppy who has gone to a family, choose **Adopted** instead, which keeps the page.
 
 ## When a litter is on the way
 

@@ -27,6 +27,7 @@ export function describe(file, f, old, rec) {
     const n = rec.photos.length - old.photos.length;
     return `${n} new photo${n === 1 ? '' : 's'}`;
   }
+  if (f === 'off') return rec.off ? 'taken off the list' : 'back on the list';
   if (f === 'video') return rec.video ? (old.video ? 'new video' : 'video added') : 'video taken off the page';
   if (f === 'name' && old.name) return `name ${old.name} to ${rec.name}`;
   if (f === 'outside_stud') return rec.outside_stud ? 'marked as an outside stud' : 'marked as your own dog';

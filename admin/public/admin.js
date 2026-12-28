@@ -3,16 +3,16 @@
 
 import {
   $, $$, api, ask, box, cash, closeAll, day, esc, fld, isOpen, onBack, open, plural, post, saving, tag, toast, todayHere, usd, values,
-} from './ui.js?v=9';
-import { pic } from './photos.js?v=9';
+} from './ui.js?v=10';
+import { pic } from './photos.js?v=10';
 import {
   breedOf, breedRec, cashOf, cover, docs, g, kids, litter, litters, load, nameOf, next, pair, parents, priceOf, puppy, ready, review, waitOf,
-} from './state.js?v=9';
+} from './state.js?v=10';
 import {
   addPuppy, changes, editBreed, editLitter, editParent, editPuppy, editReview, namePuppies, newLitter, onRender, openRecord, payLinks, recordBirth, saved, thumb,
-} from './panels.js?v=9';
-import { daysBetween, factOf, parentWaits, plusDays } from './rules.js?v=9';
-import { few, lately, statusMove } from './lately.js?v=9';
+} from './panels.js?v=10';
+import { daysBetween, factOf, parentWaits, plusDays } from './rules.js?v=10';
+import { few, lately, statusMove } from './lately.js?v=10';
 
 let view = 'today'; let filter = 'all';
 const openPast = new Set();
@@ -209,7 +209,7 @@ const DID = {
   'pay-link': 'made a payment link for', 'pay-link-off': 'turned off a payment link for',
 };
 function about(a) {
-  const rec = a.file && g.S[a.file] && g.S[a.file].find((r) => r.key === a.key);
+  const rec = a.file && g.S[a.file] && [...g.S[a.file], ...(a.file === 'puppies' ? g.S.removed : [])].find((r) => r.key === a.key);
   if (a.file === 'litters') return rec ? `${pair(rec.doc)}’s litter` : 'a litter';
   if (a.file === 'reviews') return rec ? rec.doc.attribution : 'a family';
   if (a.action.startsWith('people')) return a.detail;
@@ -237,7 +237,7 @@ async function settingsView() {
     <section class="panel"><div class="strip"><h3>Who can edit</h3>${people ? btn('Invite', 'invite', '', 's') : ''}</div>${people ? people.map((p) => `<div class="li"><div class="txt"><b>${esc(p.display_name)}</b><p class="brk">${esc(p.email)}</p></div>${p.email.toLowerCase() === g.S.me.email.toLowerCase() ? '' : btn('Remove', 'uninvite', p.email, 's', `aria-label="Remove ${esc(p.display_name)}"`)}</div>`).join('')
     + '<p class="empty">An invite here is half of it. The same email also has to be added to the Cloudflare Access policy before that person can sign in.</p>' : `<div class="pb"><p>You are signed in as ${esc(g.S.me.name)}.</p><p class="hint">Ask Alex to add someone or take someone off.</p></div>`}</section></div>`;
 }
-const foot = (t) => `<div class="row"></div><div class="row"><button type="button" class="btn" data-close>Cancel</button><button type="button" class="btn p" data-do="save">${t}</button></div>`;
+const foot = (t) => `<div class="row ends"><button type="button" class="btn" data-close>Cancel</button><button type="button" class="btn p" data-do="save">${t}</button></div>`;
 function smallPanel(small, title, body, save, run) {
   open({ small, title, narrow: true, body, foot: foot(save), bind(el, me) { $('[data-do=save]', el).onclick = () => saving(me, 'Saving…', () => run(values(el))); } });
 }

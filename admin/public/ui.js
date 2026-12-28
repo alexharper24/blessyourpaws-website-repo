@@ -45,9 +45,9 @@ export function toast(msg, { bad = false, act = null } = {}) {
   t.innerHTML = `<span>${esc(msg)}</span>${act ? `<button type="button" class="btn s">${esc(act[0])}</button>` : ''}`;
   if (act) $('button', t).onclick = () => { t.classList.remove('show'); act[1](); };
   t.classList.toggle('bad', bad);
-  // Clear of the buttons at the foot of an open panel.
-  const df = top() && $('.df', top().el);
-  t.style.bottom = df ? `${df.offsetHeight + 12}px` : '';
+  // Clear of the buttons at the foot of an open panel: under the panel if there is room, or over them.
+  const df = top() && $('.df', top().el).getBoundingClientRect();
+  t.style.bottom = df && innerHeight - df.bottom < 76 ? `${innerHeight - df.top + 12}px` : '';
   t.classList.add('show');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => t.classList.remove('show'), bad || act ? 8000 : 3600);
@@ -109,7 +109,8 @@ export const top = () => stack[stack.length - 1];
 export const isOpen = () => stack.length > 0;
 
 /**
- * open({ small, title, body, foot, narrow, bind(el, p), read(el) })
+ * open({ small, title, extra, body, foot, narrow, bind(el, p), read(el) })
+ * extra is what sits at the right of the header: the status and the links to the site.
  * read() says what the panel holds now; it is dirty when that differs from when it opened.
  */
 export function open(def) {
@@ -117,7 +118,7 @@ export function open(def) {
   const el = document.createElement('div');
   el.className = 'layer';
   el.innerHTML = `<div class="scrim" data-close></div><section class="drawer${def.narrow ? ' nar' : ''}" role="dialog" aria-modal="true" aria-labelledby="dt${stack.length}" tabindex="-1">
-    <header class="dh"><div><small>${esc(def.small)}</small><h2 id="dt${stack.length}">${esc(def.title)}</h2></div><button type="button" class="cl" data-close>Close</button></header>
+    <header class="dh"><div class="dt"><small>${esc(def.small)}</small><h2 id="dt${stack.length}">${esc(def.title)}</h2></div>${def.extra ? `<div class="dx">${def.extra}</div>` : ''}<button type="button" class="cl" data-close aria-label="Close">&times;</button></header>
     <div class="db">${def.body}</div>
     <p class="derr" role="alert" hidden></p>
     <footer class="df">${def.foot}</footer></section>`;
@@ -136,14 +137,109 @@ export function open(def) {
     }
   });
   el.addEventListener('keydown', (e) => { if (!asking) trapTab(el, e); });
+  // The Listing links menu shuts when she taps anywhere else.
+  el.addEventListener('click', (e) => { const m = $('.dl[open]', el); if (m && !m.contains(e.target)) m.open = false; });
   p.read = def.read || (() => values(el));
   if (def.bind) def.bind(el, p);
   p.clean = () => { p.snap = JSON.stringify(p.read(el)); };
   p.clean();
   if (!(history.state && history.state.panel)) history.pushState({ panel: true }, '');
   $('.drawer', el).focus({ preventScroll: true });
+  placeMore(p); fit(p);
+  // Photos added, a box shown or a list that arrives late all change what fits.
+  p.watch = new MutationObserver(() => refit(p));
+  p.watch.observe($('.db', el), { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
   return p;
 }
+
+// ---- fitting a panel to the window -----------------------------------------------------------
+// Teapup's editor does the same (its fitDrawer, 2026-11-03). A panel is as tall as its boxes and
+// never taller than the window, and its columns end level because the last box of a shorter one
+// grows. A record too tall for two columns has its boxes shared over three, in the same order, so
+// the tallest column is as short as it can be. If that is not enough, the long lists (photos, a
+// litter's puppies) scroll inside their own box, the tallest first and never below one row.
+const phone = matchMedia('(max-width:760px)');
+const LISTS = '.phs:not(.one),.lps,.chips';
+/** Put the boxes in these columns, touching only what moves. */
+function lay(cols, groups) {
+  while (cols.children.length > groups.length) cols.lastElementChild.remove();
+  while (cols.children.length < groups.length) cols.append(document.createElement('div'));
+  groups.forEach((list, n) => { if (list.some((x, i) => cols.children[n].children[i] !== x) || cols.children[n].children.length !== list.length) cols.children[n].append(...list); });
+}
+/** Three runs of the boxes, in order, whose tallest is as short as possible. `low` counts each long
+ *  list as one row, for a window where they have to scroll. */
+function share(boxes, cols, low) {
+  cols.classList.add('flat'); cols.classList.toggle('low', !!low);
+  const h = boxes.map((x) => x.offsetHeight + 12);
+  cols.classList.remove('flat', 'low');
+  let best = null; const sum = (a, b) => h.slice(a, b).reduce((t, x) => t + x, 0);
+  for (let i = 1; i < boxes.length - 1; i += 1) for (let j = i + 1; j < boxes.length; j += 1) {
+    const tall = Math.max(sum(0, i), sum(i, j), sum(j));
+    if (!best || tall < best.tall) best = { tall, cut: [boxes.slice(0, i), boxes.slice(i, j), boxes.slice(j)] };
+  }
+  return best.cut;
+}
+function fit(p, anew = true) {
+  const d = $('.drawer', p.el); const b = $('.db', d); const cols = $('.cols', b);
+  const lists = $$(LISTS, b); const at = [b, ...lists].map((x) => [x, x.scrollTop]);
+  const on = document.activeElement;
+  const over = () => b.scrollHeight - b.clientHeight;
+  const clear = () => lists.forEach((x) => { x.style.maxHeight = ''; });
+  const cap = () => {
+    const fixed = new Set();
+    for (let n = 0; n < 12 && over() > 0; n += 1) {
+      const extra = over();
+      const x = lists.filter((y) => !fixed.has(y) && y.firstElementChild && y.offsetHeight).sort((m, k) => k.offsetHeight - m.offsetHeight)[0];
+      if (!x) break;
+      const floor = Math.ceil(x.firstElementChild.getBoundingClientRect().height) + 2;
+      const was = x.style.maxHeight; const now = x.getBoundingClientRect().height; const to = Math.max(floor, Math.floor(now - extra) - 1);
+      if (to >= now - 0.5) { fixed.add(x); continue; }
+      x.style.maxHeight = `${to}px`;
+      if (over() >= extra) { x.style.maxHeight = was; fixed.add(x); } else if (to <= floor) fixed.add(x);
+    }
+    return over();
+  };
+  if (cols && !p.two) p.two = [...cols.children].map((x) => [...x.children]);
+  const boxes = cols ? p.two.flat() : [];
+  const set = (three, low) => {
+    clear(); d.classList.toggle('c3', three);
+    if (cols) lay(cols, three ? share(boxes, cols, low) : p.two);
+  };
+  clear();
+  const three = d.classList.contains('c3');
+  // While she works in it a panel keeps its columns if its long lists can take up the slack.
+  if (!anew && !three && cap() > 0) clear();
+  if (anew) set(false);
+  if (!phone.matches && over() > 0) {
+    if (d.classList.contains('c3') || !cols || innerWidth < 1200 || boxes.length < 3) cap();
+    else {
+      // The first arrangement that fits, and failing that the one with the least left over.
+      const ways = [[true], [true, true], [false]]; let best = null;
+      for (const w of ways) {
+        set(...w); const left = Math.max(0, cap());
+        if (!best || left < best.left) best = { w, left };
+        if (!left) break;
+      }
+      if (best.left) { set(...best.w); cap(); }
+    }
+  }
+  if (on !== document.activeElement && d.contains(on)) {
+    const sel = on.selectionStart ?? null; on.focus({ preventScroll: true });
+    if (sel !== null && on.setSelectionRange) try { on.setSelectionRange(sel, on.selectionEnd); } catch { /* not a text box */ }
+  }
+  at.forEach(([x, y]) => { if (x.scrollTop !== y) x.scrollTop = y; });
+  if (p.watch) p.watch.takeRecords();   // its own moves are not news
+}
+let due = 0;
+function refit(p) { cancelAnimationFrame(due); due = requestAnimationFrame(() => { if (!p.gone) fit(p, false); }); }
+/** On a phone Remove and the like go to the end of the form, leaving Cancel and Save alone below. */
+function placeMore(p) {
+  const more = $('.more', p.el); if (!more) return;
+  const home = phone.matches ? $('.db', p.el) : $('.df', p.el);
+  if (more.parentElement === home) return;
+  if (phone.matches) home.append(more); else home.prepend(more);
+}
+addEventListener('resize', () => stack.forEach((p) => { placeMore(p); fit(p); }));
 export const dirty = (p) => !p.gone && ((p.hold && p.hold()) || JSON.stringify(p.read(p.el)) !== p.snap);
 
 /** Take the top panel away without asking. For after a save. */
@@ -152,6 +248,7 @@ export function drop() {
   if (!p) return;
   p.gone = true;
   if (p.end) p.end();
+  p.watch.disconnect();
   p.el.remove();
   (top() ? top().el : $('#shell')).inert = false;
   if (top()?.back) top().back();
@@ -190,7 +287,7 @@ export const onFail = (fn) => { failed = fn; };
 export async function saving(p, label, fn) {
   if (p.busy) return;
   const err = $('.derr', p.el);
-  const btns = $$('.df button, .cl', p.el);
+  const btns = $$('.df button, .more button, .cl', p.el);
   const main = $('.df .btn.p', p.el);
   const was = main && main.textContent;
   err.hidden = true;

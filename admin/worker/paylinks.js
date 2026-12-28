@@ -29,12 +29,15 @@ export async function findPuppy(env, slug) {
   return row ? getRecord(env, 'puppies', row.key) : null;
 }
 
+/** One taken off the list cannot be bought, whatever its status was. */
+const statusOf = (rec) => (rec && !rec.doc.off ? rec.doc.status : 'adopted');
+
 /** The puppy as saved this moment, for the site's checkout, or null. Whole dollars. */
 export async function puppyNow(env, slug) {
   const rec = await findPuppy(env, String(slug));
   if (!rec) return null;
   const l = (await getRecord(env, 'litters', rec.doc.litter)).doc;
-  return { slug: rec.key, name: rec.doc.name, status: rec.doc.status, price: rec.doc.price ?? l.price, deposit: l.deposit };
+  return { slug: rec.key, name: rec.doc.name, status: statusOf(rec), price: rec.doc.price ?? l.price, deposit: l.deposit };
 }
 
 function state(r, status, now = NOW()) {
@@ -54,6 +57,7 @@ const shown = (env, r, status) => ({
 export async function createLink(env, slug, body, actor) {
   const rec = await getRecord(env, 'puppies', slug);
   const p = rec.doc;
+  if (p.off) throw new HttpError(409, `${p.name} was taken off the list. Bring ${p.name} back first, from the litter.`);
   const made = linkLines(p.name, body);
   if (made.error) throw new HttpError(400, made.error);
   if (p.status === 'adopted' && (body.kind === 'deposit' || body.kind === 'full')) {
@@ -75,7 +79,7 @@ export async function listLinks(env, slug) {
   const rows = await db(env).all(
     'SELECT * FROM pay_links WHERE puppy IN (SELECT value FROM json_each(?)) ORDER BY created_at DESC LIMIT 20',
     [JSON.stringify([slug, ...(rec.doc.former || [])])]);
-  return rows.map((r) => shown(env, r, rec.doc.status));
+  return rows.map((r) => shown(env, r, statusOf(rec)));
 }
 
 export async function cancelLink(env, id, actor) {
@@ -92,7 +96,7 @@ export async function openLink(env, id) {
   const [row] = await db(env).all('SELECT * FROM pay_links WHERE id = ?', [id]);
   if (!row) return null;
   const rec = await findPuppy(env, row.puppy);
-  return { ...shown(env, row, rec ? rec.doc.status : 'adopted'), slug: rec ? rec.key : row.puppy, name: rec ? rec.doc.name : 'your puppy' };
+  return { ...shown(env, row, statusOf(rec)), slug: rec ? rec.key : row.puppy, name: rec ? rec.doc.name : 'your puppy' };
 }
 
 /** Marks a link paid by this Stripe session. false when another session had already paid it. */

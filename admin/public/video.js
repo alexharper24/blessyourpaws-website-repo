@@ -5,7 +5,7 @@
 // MP4 with its index at the front, so it starts playing at once. Nothing is bought and nothing
 // but the small copy leaves the phone. A clip takes about as long to get ready as it does to play.
 
-import { $, api, esc } from './ui.js?v=9';
+import { $, api, esc } from './ui.js?v=10';
 
 const W = 1080; const H = 720; const LONGEST = 60; const FPS = 30; const RATE = 2_000_000;
 
@@ -142,9 +142,9 @@ export function videoBox(host, { name = null, site, byHand = false }) {
     if (job) {
       host.innerHTML = `<p class="hint" role="status">Getting the video ready, <span data-pc>0</span>%. Keep this page open.</p><progress max="1" value="0"></progress><button type="button" class="btn s" data-v="stop">Stop</button>`;
     } else {
-      host.innerHTML = `${cur ? `<video controls muted playsinline preload="none" poster="${esc(cur.pic)}" src="${esc(cur.src)}"></video>` : byHand ? '<p>This puppy already has a video on the site. One you add here takes its place.</p>' : ''}
-        ${note ? `<p class="say w">${esc(note)}</p>` : ''}<div class="row"><label class="btn">${cur ? 'Choose a different video' : 'Add a video'}<input type="file" accept="video/*"></label>${cur ? '<button type="button" class="btn" data-v="off">Take it off</button>' : ''}</div>
-        <p class="hint">Up to a minute, with the phone held sideways. It plays without sound.</p>`;
+      host.innerHTML = `<div class="${cur ? 'vd' : ''}">${cur ? `<video controls muted playsinline preload="none" poster="${esc(cur.pic)}" src="${esc(cur.src)}"></video>` : byHand ? '<p>This puppy already has a video on the site. One you add here takes its place.</p>' : ''}
+        <div>${note ? `<p class="say w">${esc(note)}</p>` : ''}<div class="row"><label class="btn">${cur ? 'Choose a different video' : 'Add a video'}<input type="file" accept="video/*"></label>${cur ? '<button type="button" class="btn" data-v="off">Take it off</button>' : ''}</div>
+        <p class="hint">Up to a minute, with the phone held sideways. It plays without sound.</p></div></div>`;
     }
   }
   host.addEventListener('click', (e) => {

@@ -5,6 +5,7 @@
 import { setup, checks, who, ACTOR } from './test-support.mjs';
 import { puppyWaits, plusDays, breedOfPair, plainStory } from './public/rules.js';
 import * as S from './worker/store.js';
+import { createLink, puppyNow } from './worker/paylinks.js';
 import { pending, publish, undo } from './worker/publish.js';
 import { handleUpload } from './worker/uploads.js';
 
@@ -92,7 +93,12 @@ const photo = (t, file, key) => handleUpload(new Request('https://x/api/uploads'
   await undo(t.env, 'puppies', 'ruth', ACTOR);
   check('and undo brings it back in place', (await words(t)).length === 0, await words(t));
   const eden = await get(t, 'puppies', 'eden');
-  check('one with photos cannot come off', /stays/.test(await no(() => S.updatePuppy(t.env, 'eden', { remove: true, version: eden.version }, ACTOR))));
+  const gone = await S.updatePuppy(t.env, 'eden', { remove: true, version: eden.version }, ACTOR);
+  check('one with photos comes off and keeps its record', gone.doc.off === true && gone.doc.photos.length === eden.doc.photos.length && (await words(t)).join() === 'Eden: taken off the list', await words(t));
+  check('while off it cannot be edited', /Bring Eden back/.test(await no(() => S.updatePuppy(t.env, 'eden', { note: 'x', version: gone.version }, ACTOR))));
+  check('or bought', (await puppyNow(t.env, 'eden')).status === 'adopted' && /Bring Eden back/.test(await no(() => createLink(t.env, 'eden', { kind: 'other', what: 'x', amount: '20' }, ACTOR))));
+  const back = await S.updatePuppy(t.env, 'eden', { restore: true, version: gone.version }, ACTOR);
+  check('and bringing it back changes nothing on the site', !('off' in back.doc) && (await words(t)).length === 0, await words(t));
 }
 
 // 4. An expected litter that is not happening

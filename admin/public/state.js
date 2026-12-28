@@ -1,13 +1,16 @@
 // What the screens show, and the lookups they share.
 
-import { api, day, todayHere } from './ui.js?v=9';
-import { setPhotoSource } from './photos.js?v=9';
-import { puppyWaits, sameBreed } from './rules.js?v=9';
+import { api, day, todayHere } from './ui.js?v=10';
+import { setPhotoSource } from './photos.js?v=10';
+import { puppyWaits, sameBreed } from './rules.js?v=10';
 
 export const g = { S: null, pend: null, auto: false };
 
 export async function load() {
   g.S = await api('/api/state');
+  // One taken off with Remove is kept apart, so no list, count or link shows it. Its litter does.
+  g.S.removed = g.S.puppies.filter((p) => p.doc.off);
+  g.S.puppies = g.S.puppies.filter((p) => !p.doc.off);
   g.auto = !!g.S.auto;
   setPhotoSource(g.S);
 }
