@@ -30,8 +30,6 @@ context:
     - {fact: "whether the Doberman line is meant to be searched for under this site (the Havapoo line is, Alex 2026-12-03)", source: unknown}
     - {fact: "one review published on the site, from a buyer who reserved a puppy from this litter", source: published}
 open:
-  - {id: alert-address, gate: G5, blocked_on: alex, item: "Run admin/setup-alerts.mjs once and press the link Cloudflare emails, so failure emails can arrive"}
-  - {id: backup-deploy-token, gate: G5, blocked_on: alex, item: "Store CLOUDFLARE_API_TOKEN as a repository secret so .github/workflows/backup-deploy.yml can deploy, not only report"}
   # G1 Discovery, still owed by a live site (added by the seo-run of 2026-11-03)
   - {id: g1-business, gate: G1, blocked_on: alex, item: "Business model and audiences unanswered: litters per year and the next due date, whether the Doberman line belongs to this site (the Havapoo line, due Q3 2027, is confirmed for this site and replaces the Maltipoo line), which buyers (local or the 26 delivery states), what a good year looks like, which contact counts as the win, and what sets Hope and Joy apart. Questions in the 2026-11-03 proposal"}
   - {id: g1-sales-by-entity, gate: G1, blocked_on: client, item: "How each adopted or reserved family first found the business, and which puppies went first. Questions in the 2026-11-03 proposal"}
@@ -74,6 +72,8 @@ open:
   - {id: g5-core-update-dec, gate: G5, blocked_on: claude, item: "munchkin bernedoodle slipped from 13.2 (November) to 19.4 (December 1 to 20) across the December 2 to 18 core update while the other three breeder sites held. Reread after 2027-01-05 before changing the guide"}
   - {id: g4-cf-beacon, gate: G4, blocked_on: alex, item: "The live site loads a Cloudflare Web Analytics beacon (cdn-cgi/rum request seen in Lighthouse 2026-12-22), switched on in the dashboard and not in this repo. The privacy page names only Google Analytics. Alex keeps it, and the page gains a line, or turns it off"}
 closed:
+  - {id: alert-address, closed: 2026-12-27, evidence: "ALERT_TO stored on both Workers and the address shows verified in Email Routing. No real alert has been sent yet"}
+  - {id: backup-deploy-token, closed: 2026-12-27, evidence: "Secret stored by Alex. Forced run 52209355247 built and deployed main, and the live build.json carried the commit"}
   - {id: g5-price-conflict, closed: 2026-12-22, evidence: "Commit d25f6f6: every page that quotes a price reads the puppies still for sale (one figure, a range when they differ, the litter price when none is left). Live crawl of all 28 pages found no old price. Tested locally with two different prices and with none left"}
   - {id: g5-carousel-eager, closed: 2026-12-22, evidence: "Commit f7bf1f0: the first photo carries is-on in the markup, because it had stayed at opacity 0 until main.js ran, which was the larger cause. Commit d25f6f6: photos after the first carry data-srcset and load as shown. Local build of puppy-caleb: phone LCP 3.8 s and score 88 to 89 over three runs, one photo at load plus the next one after it"}
   - {id: g5-pink-contrast, closed: 2026-12-22, evidence: "Commit d25f6f6: .fine and .facts .k on .band-pink are forest, 7.91:1"}
