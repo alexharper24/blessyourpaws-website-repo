@@ -60,11 +60,12 @@ GA_ID = "G-L2BK1N7Z9X"
 #
 # Hostname-guarded. Without it every local preview on localhost:8199 lands in their
 # reports as real traffic, and this project runs those constantly. Injected async so it
-# cannot hold up first render.
+# cannot hold up first render. A browser that has opened /api/staff (worker/staff.js) is ours and is never counted.
 GA_SNIPPET = """<script>
 (function(){
   var h = location.hostname;
   if (h !== 'blessyourpawspuppies.com' && h !== 'www.blessyourpawspuppies.com') return;
+  if (/(?:^|; )hs_staff=1/.test(document.cookie)) return;
   window.dataLayer = window.dataLayer || [];
   function gtag(){ window.dataLayer.push(arguments); }
   window.gtag = gtag;
