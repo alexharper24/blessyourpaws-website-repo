@@ -2,13 +2,13 @@
 
 import {
   $, $$, api, ask, box, cash, close, closeAll, day, dirty, drop, esc, fld, isOpen, onFail, onceId, open, opt, plural, post, saving, seg, tag, toast, todayHere, top, usd, values,
-} from './ui.js?v=12';
-import { photoBox, pic } from './photos.js?v=12';
-import { videoBox } from './video.js?v=12';
+} from './ui.js?v=13';
+import { photoBox, pic } from './photos.js?v=13';
+import { videoBox } from './video.js?v=13';
 import {
   adult, breedNames, breedOf, breedRec, docs, g, kids, litter, litters, load, next, pair, parents, puppy, review, nameOf, waitOf,
-} from './state.js?v=12';
-import { linkLines, andList, breedNeeds, breedOfPair, daysBetween, factOf, goHome, isDate, litterClash, longDate, parentWaits, plainStory, plusDays } from './rules.js?v=12';
+} from './state.js?v=13';
+import { linkLines, andList, breedNeeds, breedOfPair, daysBetween, factOf, goHome, isDate, litterClash, longDate, parentWaits, plainStory, plusDays } from './rules.js?v=13';
 
 let render = () => {};
 export const onRender = (fn) => { render = fn; };
@@ -69,7 +69,8 @@ export function editPuppy(key) {
     small: `${breedOf(ld).name}, ${p.sex.toLowerCase()}`, title: p.name, extra: heading(p.status),
     body: `${wait ? `<p class="say w">${esc(wait)}.</p>` : ''}<div class="cols"><div>
       ${box('The puppy', `<div class="g2">${fld('name', 'Name', p.name, 'maxlength="40"')}<div class="f">Boy or girl${seg('sex', SEX, p.sex, 'Boy or girl')}</div></div>
-        ${fld('color', 'Color', p.color, 'maxlength="60" list="colors"')}${colors()}${fld('note', 'Short note', p.note, 'maxlength="200" placeholder="Optional, in bold on the page"')}`)}
+        ${fld('color', 'Color', p.color, 'maxlength="60" list="colors"')}${colors()}${fld('note', 'Short note', p.note, 'maxlength="200" placeholder="Optional, in bold on the page"')}
+        <label class="f">Description<textarea data-k="about" maxlength="1500" rows="3" placeholder="Optional. Shows under About ${esc(p.name)} on the page${g.S.pc ? ', and on Puppy Connection' : ''}.">${esc(p.about || '')}</textarea></label>`)}
       ${box('On the site', `<div class="f">Status${seg('status', STATUS, p.status, 'Status')}</div>
         <div class="g2">${fld('price', 'Price', p.price ?? '', `${cash} placeholder="${ld.price} from the litter"`)}${fld('cash_price', 'Cash price', p.cash_price ?? '', `${cash} placeholder="${ld.cash_price} from the litter"`)}</div>
         <p class="hint">Leave both empty to use the litter’s price. The deposit is ${usd(ld.deposit)}.</p>`)}
@@ -136,10 +137,10 @@ const btn = (a, t, c = '') => `<button type="button" class="btn s ${c}" data-pc=
 /** Shown only once the key is in, and never for a past litter, whose puppies are not listed from here. */
 const pcBox = (l) => (g.S.pc && l.status === 'current' ? box('Puppy Connection', '<div data-pcbox aria-live="polite"><p>Looking…</p></div>') : '');
 const pcAsk = (keys) => api(`/api/pc?keys=${encodeURIComponent(keys.join(','))}`);
-const pcFee = (d) => (d.plan ? 'It uses one of your plan’s places there.' : d.fee ? `Puppy Connection charges ${usd(d.fee / 100)} to list a puppy, and you pay on their page.` : '');
+const pcFee = (d) => (d.free ? 'Puppy Connection lists your puppies free.' : d.plan ? 'It uses one of your plan’s places there.' : d.fee ? `Puppy Connection charges ${usd(d.fee / 100)} to list a puppy, and you pay on their page.` : '');
 async function pcPayNow() {
   const tab = window.open('', '_blank');
-  try { const r = await post('/api/pc', { pay: true }); if (tab) { tab.opener = null; tab.location = r.url; } else location.href = r.url; } catch (err) { if (tab) tab.close(); toast(err.message, { bad: true }); }
+  try { const r = await post('/api/pc', { pay: true }); if (r.free) { if (tab) tab.close(); toast(`${plural(r.count, 'puppy is', 'puppies are')} going up on Puppy Connection, with nothing to pay.`); } else if (tab) { tab.opener = null; tab.location = r.url; } else location.href = r.url; } catch (err) { if (tab) tab.close(); toast(err.message, { bad: true }); }
 }
 function pcBind(el, me, key) {
   const at = $('[data-pcbox]', el); if (!at) return;
@@ -149,8 +150,8 @@ function pcBind(el, me, key) {
     if (!at.isConnected) return;
     if (!r) { at.innerHTML = '<p class="hint">Not available for this puppy.</p>'; return; }
     at.innerHTML = `<div class="pcl">${pcTag(r)}${r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener">See it there</a>` : ''}
-      ${r.can ? btn('list', r.hand ? 'Connect it' : 'List on Puppy Connection', 'p') : ''}${r.state === 'pay' ? btn('pay', 'Pay', 'p') : ''}${r.stop ? `${btn('stop', 'Stop following')}${btn('off', 'Take it off', 'd')}` : ''}</div>
-      <p class="hint">${esc(r.note || r.why || d.note || (r.stop ? 'The price, deposit, status and new photos follow what you save here.' : r.hand ? 'Connecting it keeps that listing up to date from here. Nothing there is replaced.' : pcFee(d)))}</p>`;
+      ${r.can ? btn('list', r.hand ? 'Connect it' : 'List on Puppy Connection', 'p') : ''}${r.state === 'pay' ? btn('pay', d.free ? 'List it now' : 'Pay', 'p') : ''}${r.stop ? `${btn('stop', 'Stop following')}${btn('off', 'Take it off', 'd')}` : ''}</div>
+      <p class="hint">${esc(r.note || r.why || d.note || (r.stop ? 'The price, deposit, description, status and new photos follow what you save here.' : r.hand ? 'Connecting it keeps that listing up to date from here. Nothing there is replaced.' : pcFee(d)))}</p>`;
     // On its way, so it is asked about again until it lands or the panel closes.
     if (r.say === 'Sending') setTimeout(() => { if (at.isConnected) look(); }, 20000);
   };
@@ -162,9 +163,9 @@ function pcBind(el, me, key) {
     if (act === 'pay') { pcPayNow(); return; }
     if (dirty(me)) { toast('Save your changes first.', { bad: true }); return; }
     const q = {
-      list: data.rows[0].hand ? null : [`List ${name} on Puppy Connection?`, `<p>It goes with its photos, card price, deposit, dates and parents. Families there are sent to your application first.</p><p>${esc(pcFee(data))}</p>`, { yes: 'List it', no: 'Cancel', safe: 'yes' }],
+      list: data.rows[0].hand ? null : [`List ${name} on Puppy Connection?`, `<p>It goes with its ${puppy(key).doc.about ? 'description, ' : ''}photos, card price, deposit, dates and parents. Families there are sent to your application first.</p>${puppy(key).doc.about ? '' : '<p>There is no description yet. To add one, cancel, write it under The puppy and save.</p>'}<p>${esc(pcFee(data))}</p>`, { yes: 'List it', no: 'Cancel', safe: 'yes' }],
       stop: ['Stop following?', `<p>${esc(name)}’s listing stays up there as it is now, and changes you save here no longer reach it.</p>`, { yes: 'Stop following', no: 'Cancel' }],
-      off: [`Take ${name} off Puppy Connection?`, '<p>The listing comes down and cannot be brought back. Listing again starts a new one, with a new payment.</p><p>For a puppy who has a home, choose Adopted here instead.</p>', { yes: 'Take it off', no: 'Keep it', danger: true }],
+      off: [`Take ${name} off Puppy Connection?`, `<p>The listing comes down and cannot be brought back. Listing again starts a new one${data.free ? '' : ', with a new payment'}.</p><p>For a puppy who has a home, choose Adopted here instead.</p>`, { yes: 'Take it off', no: 'Keep it', danger: true }],
     }[act];
     if (q && !await ask(...q)) return;
     b.disabled = true;
@@ -186,7 +187,7 @@ async function pcLitter(key) {
     small: 'Puppy Connection', title: `${pair(l)}’s litter`, narrow: true,
     body: `${d.note ? `<p class="say w">${esc(d.note)}</p>` : ''}${box('Puppies', d.rows.map((r) => `<label class="ck pcr"><input type="checkbox" data-puppy="${esc(r.key)}" ${r.can ? 'checked' : 'disabled'}><span><b>${esc(r.name)}</b> ${pcTag(r)}${r.why || r.note ? `<small>${esc(r.note || r.why)}</small>` : ''}</span></label>`).join(''))}
       <p class="hint">${esc(can.length ? pcFee(d) : d.rows.every((r) => r.state === 'live') ? 'Every puppy here is already listed.' : 'None of these can be listed right now.')} Families there are sent to your application first.</p>`,
-    foot: foot(d.rows.some((r) => r.state === 'pay') ? '<button type="button" class="btn" data-do="pay">Pay for the ones waiting</button>' : '', cancel + (can.length ? main('List these') : '')),
+    foot: foot(d.rows.some((r) => r.state === 'pay') ? `<button type="button" class="btn" data-do="pay">${d.free ? 'List' : 'Pay for'} the ones waiting</button>` : '', cancel + (can.length ? main('List these') : '')),
     read: (el) => $$('[data-puppy]:checked', el).map((i) => i.dataset.puppy),
     bind(el, me) {
       on(el, 'pay', pcPayNow);

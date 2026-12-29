@@ -1,8 +1,8 @@
 // Automated listing on Puppy Connection (Alex and Amber, 2026-12-29), adapted from Teapup's.
 //
 // Hope presses List on Puppy Connection. The minute timer sends the puppy with its litter, parents and
-// photos, and from then on carries a price, the deposit, a reservation, an adoption or a new photo
-// across by itself. Everything else about a listing, its description included, is edited there.
+// photos, and from then on carries a price, the deposit, the description, a reservation, an adoption or a
+// new photo across by itself. Words changed on Puppy Connection are left alone. Everything else is edited there.
 //
 // NOTHING IS PAID THERE. A family applies on this site first, so a listing shows the deposit as a fact
 // and its main button is the application here (apply_url), which then opens the puppy's page to pay.
@@ -21,8 +21,19 @@ import { factOf } from '../public/rules.js';
 
 /** This site's breeds to Puppy Connection's. One missing here cannot be listed, and the panel says so. */
 export const PC_BREEDS = { 'munchkin-bernedoodle': 'munchkin-bernedoodle' };
-/** The parents' breeds Puppy Connection has pages for. Any other goes without one. */
-const PC_PARENTS = { 'cavalier king charles spaniel': 'cavalier-king-charles-spaniel' };
+/**
+ * A parent's breed as Puppy Connection writes it. Generation words are left off, because its breeds do not
+ * carry them. A breed it does not know is left out there.
+ */
+const parentBreed = (name) => String(name || '').toLowerCase().replace(/\bmulti[ -]?gen(eration)?\b/g, ' ').trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || null;
+/** The registration as its health line gives it, "AKC registered, TS65827904.", or nothing. */
+function registration(d) {
+  const line = ((d.health || []).find(([k]) => /^registration/i.test(k)) || [])[1] || '';
+  const m = /^([A-Z]{2,5}) registered, ([A-Z0-9/-]{4,30})\.?$/.exec(line.trim());
+  return m ? { registry: m[1], registration: m[2] } : {};
+}
+/** The parent's records on this site: [title, address]. One kept elsewhere is left out. */
+const papers = (d) => (d.records || []).filter(([, u]) => /^records\/[\w.-]+\.pdf$/i.test(u));
 
 const ROUND_MS = 25000;
 const ROUND_SENDS = 32;       // of the 50 outside requests a run gets, leaving room for the site check
@@ -70,21 +81,21 @@ const applyUrl = (env, p) => `${site(env)}/apply?puppy=${encodeURIComponent(p.na
 
 function payload(env, b, p) {
   const l = b.litters.get(p.litter); const breed = breedOf(l, b.breeds);
-  const dog = (d) => (d ? { source_id: d.slug, name: d.name, breed: PC_PARENTS[String(d.breed).toLowerCase()] || null, weight_lb: Number((String(factOf(d, 'Weight') || '').match(/\d+(\.\d+)?/) || [])[0]) || null } : null);
+  const dog = (d) => (d ? { source_id: d.slug, name: d.name, breed: parentBreed(d.breed), ...registration(d), weight_lb: Number((String(factOf(d, 'Weight') || '').match(/\d+(\.\d+)?/) || [])[0]) || null } : null);
   return {
     name: p.name, sex: p.sex === 'Girl' ? 'female' : 'male', color: p.color || null,
     // The card price. The cash price is shown on this site only.
     price: p.price ?? l.price, deposit: depositOf(p, l), availability: theirStatus(p),
     breed: PC_BREEDS[breed && breed.slug] || null, born_on: l.born, ready_on: l.home,
     breeder_url: `${site(env)}/puppy-${p.slug}`, apply_url: applyUrl(env, p),
-    includes: (breed && breed.kit) || [], mom: dog(b.adults.get(l.dam)), dad: dog(b.adults.get(l.sire)),
+    includes: (breed && breed.kit) || [], description: p.about || null, mom: dog(b.adults.get(l.dam)), dad: dog(b.adults.get(l.sire)),
   };
 }
 
 /** What this editor keeps current on a listing, so a change to any of it is noticed. */
 function print(env, b, p) {
   const l = b.litters.get(p.litter);
-  return JSON.stringify({ price: p.price ?? l.price, deposit: depositOf(p, l), status: p.status, photos: p.page_photos, apply: applyUrl(env, p) });
+  return JSON.stringify({ price: p.price ?? l.price, deposit: depositOf(p, l), status: p.status, photos: p.page_photos, apply: applyUrl(env, p), about: p.about });
 }
 
 // ---- talking to Puppy Connection -----------------------------------------------------------
@@ -93,12 +104,12 @@ class PcError extends Error { constructor(message, status, data) { super(message
 /** Not answered, or their own fault: worth another try. */
 const again = (err) => !(err instanceof PcError) || err.status === 0 || err.status === 401 || err.status === 429 || err.status >= 500;
 
-async function pc(env, method, path, { json, bytes } = {}) {
+async function pc(env, method, path, { json, bytes, type } = {}) {
   let res;
   try {
     res = await fetch(`${String(env.PC_ORIGIN).replace(/\/$/, '')}${path}`, {
       method, body: json !== undefined ? JSON.stringify(json) : bytes,
-      headers: { Authorization: `Bearer ${env.PC_KEY}`, 'User-Agent': AGENT, ...(json !== undefined ? { 'Content-Type': 'application/json' } : bytes ? { 'Content-Type': 'image/jpeg' } : {}) },
+      headers: { Authorization: `Bearer ${env.PC_KEY}`, 'User-Agent': AGENT, ...(json !== undefined ? { 'Content-Type': 'application/json' } : bytes ? { 'Content-Type': type || 'image/jpeg' } : {}) },
     });
   } catch { throw new PcError('Puppy Connection could not be reached. It will be tried again.', 0); }
   const data = j(await res.text(), null);
@@ -117,6 +128,15 @@ async function photoBytes(env, folder, stem, cost) {
   return res.ok && /^image\/jpeg/.test(res.headers.get('Content-Type') || '') ? bytes : null;
 }
 
+/** A health record's PDF, from this site. */
+async function recordBytes(env, path, cost) {
+  cost.n -= 1;
+  const res = await fetch(`${site(env)}/${path}`, { headers: { 'User-Agent': AGENT } });
+  if (res.status >= 500) throw new Error('the site did not answer');
+  const bytes = await res.arrayBuffer();
+  return res.ok && /^application\/pdf/.test(res.headers.get('Content-Type') || '') ? bytes : null;
+}
+
 const setRow = (env, id, f) => db(env).run(`UPDATE pc_listings SET ${Object.keys(f).map((k) => `${k} = ?`).join(', ')} WHERE source_id = ?`, [...Object.values(f), id]);
 
 /** The next part of one listing. Answers { done } and, when Puppy Connection did not take it, { stop } with why. */
@@ -131,6 +151,8 @@ async function workOne(env, b, row, until) {
   const body = payload(env, b, p);
   // The status sent last, so Puppy Connection undoes only what this editor set there.
   if (!first) body.was = was.sent || 'available';
+  // And the description sent last, so words someone changed there are never written over.
+  body.description_was = was.about || null;
   let state;
   until.n -= 1;
   try { state = await pc(env, 'PUT', `/api/auto/puppies/${src}`, { json: body }); } catch (err) {
@@ -188,25 +210,33 @@ async function workOne(env, b, row, until) {
       }
     }
   }
-  // A mom or dad Puppy Connection did not have yet gets a photo, once.
+  // A mom or dad Puppy Connection did not have yet gets a photo and the health records this site shows, once.
   const l = b.litters.get(p.litter);
   for (const [side, d] of [[state.mom, b.adults.get(l.dam)], [state.dad, b.adults.get(l.sire)]]) {
-    if (!side || !side.from_editor || side.has_photo || !d || !d.photo || row.state === 'listed') continue;
-    if (over(until)) { left += 1; continue; }
-    try {
-      const bytes = await photoBytes(env, 'dogs', d.photo, until);
-      if (!bytes) continue;
-      until.n -= 1;
-      await pc(env, 'POST', `/api/auto/parents/${encodeURIComponent(side.id)}/photo`, { bytes });
-    } catch (err) {
-      if (again(err)) left += 1; else notes.push(`${d.name}\u2019s photo was not accepted: ${err.message}`);
+    if (!side || !side.from_editor || !d || row.state === 'listed') continue;
+    const to = `/api/auto/parents/${encodeURIComponent(side.id)}`;
+    const jobs = side.has_photo || !d.photo ? [] : [['photo', () => photoBytes(env, 'dogs', d.photo, until), `${to}/photo`]];
+    for (const [title, u] of papers(d)) {
+      if (!(side.documents || []).includes(u)) jobs.push(['health record', () => recordBytes(env, u, until), `${to}/documents?source=${encodeURIComponent(u)}&title=${encodeURIComponent(title.replace(/\s*\(PDF\)$/i, ''))}`, 'application/pdf']);
+    }
+    for (const [what, file, path, type] of jobs) {
+      if (over(until)) { left += 1; continue; }
+      try {
+        const bytes = await file();
+        if (!bytes) { notes.push(`${d.name}\u2019s ${what} could not be read, so it was not sent.`); continue; }
+        until.n -= 1;
+        await pc(env, 'POST', path, { bytes, type });
+      } catch (err) {
+        if (again(err)) left += 1; else notes.push(`${d.name}\u2019s ${what} was not accepted: ${err.message}`);
+      }
     }
   }
   const back = (state.photos || []).filter((x) => x.quality === 'sent_back' || x.quality === 'review');
   if (back.length) notes.push(`${back.length === 1 ? 'One photo was' : `${back.length} photos were`} sent back by Puppy Connection\u2019s photo check: ${[...new Set(back.flatMap((x) => x.messages || []))].join(' ')}`.trim());
 
   let done = left === 0;
-  // Once everything has arrived, ask for it to go up on the kennel's plan. With no plan it waits for its payment.
+  // Once everything has arrived, ask for it to go up. It does at once where Puppy Connection lists this kennel
+  // free or its plan has room, and otherwise waits for its payment.
   if (done && fresh && state.publication_state === 'draft') {
     until.n -= 1;
     try {
@@ -219,7 +249,7 @@ async function workOne(env, b, row, until) {
   }
   await setRow(env, row.source_id, {
     pc_id: state.id, state: done ? 'listed' : 'sending', error: notes.join(' ') || null, checked_at: NOW(),
-    pc_state_json: JSON.stringify({ ...theirs(state), linked, sent: body.availability, ...(skipped.length ? { skip: skipped } : {}) }),
+    pc_state_json: JSON.stringify({ ...theirs(state), linked, sent: body.availability, about: body.description, ...(skipped.length ? { skip: skipped } : {}) }),
     ...(done ? { sent_json: print(env, b, p), sent_at: NOW() } : {}),
   });
   if (first) await audit(env, { file: 'puppies', key: p.slug, action: 'pc-list', detail: linked ? 'joined to the listing already on Puppy Connection' : 'sent to Puppy Connection', actor: row.queued_by });
@@ -272,12 +302,13 @@ export async function pcLook(env, keys) {
   if (!pcOn(env)) return { on: false, rows: [] };
   const b = await book(env);
   const listings = await db(env).all('SELECT * FROM pc_listings');
-  const out = { on: true, rows: [], note: null, fee: null, plan: null };
+  const out = { on: true, rows: [], note: null, fee: null, plan: null, free: false };
   let there = null;
   try {
     there = await pc(env, 'GET', '/api/auto/listings');
     out.fee = there.fee_cents ?? null;
     out.plan = there.plan || null;
+    out.free = there.free === true;
   } catch (err) { out.note = err.message; }
   for (const key of keys.slice(0, 40)) {
     const p = b.puppies.get(key);
@@ -338,7 +369,7 @@ export async function pcStop(env, key, remove, actor) {
 /** Puppy Connection's own payment page for the listings that are waiting for payment. */
 export async function pcPay(env) {
   if (!pcOn(env)) throw new HttpError(409, 'Listing on Puppy Connection is not switched on yet.');
-  try { const r = await pc(env, 'POST', '/api/auto/checkout', { json: {} }); return { url: r.url, count: r.count, total: r.total_cents }; } catch (err) {
+  try { const r = await pc(env, 'POST', '/api/auto/checkout', { json: {} }); return { url: r.url, count: r.count, total: r.total_cents, free: r.free === true }; } catch (err) {
     const f = (err.data && err.data.problems || [])[0];
     throw new HttpError(err.status === 400 ? 400 : 502, `${err.message}${f ? ` ${f.puppy}: ${f.reason}` : ''}`);
   }

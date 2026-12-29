@@ -5492,6 +5492,10 @@ def build_pages():
     def puppy_page(slug, name, sex, colour, note, price, breed, born, home, kit,
                    parents_html, extra_facts):
         him = "him" if sex == "Boy" else "her"
+        # The description typed in the editor, ahead of the paragraph every puppy has. The same words go to
+        # its listing on Puppy Connection (admin/worker/pc.js).
+        about = "".join("      <p>%s</p>\n" % ent(re.sub(r"&(?!#?\w+;)", "&amp;", t.strip())).replace("\n", "<br>")
+                        for t in PUP.get(slug, {}).get("about", "").split("\n\n") if t.strip())
         mon = puppy_money(slug) if slug in PUP else _M
         if slug in PUP:
             price = mon["price"]
@@ -5680,7 +5684,7 @@ def build_pages():
     </div>
     <div class="puppy-about">
       <h3>About {name}</h3>
-      <p>{name} is {a_an(colour.lower())} {sex.lower()} growing up in the house, handled
+{about}      <p>{name} is {a_an(colour.lower())} {sex.lower()} growing up in the house, handled
         every day, around nieces and nephews and other dogs, with early neurological
         stimulation
         from the first weeks. Ask us anything about {him}; we are happy to send more
