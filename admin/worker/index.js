@@ -25,6 +25,7 @@ import { paymentCleared } from './payments.js';
 import { openLink, puppyNow } from './paylinks.js';
 import { alert, alertIfRepeated, errorKey, publishFailed, publishWorked, setMessageClass } from './alerts.js';
 import { backup, backupDue } from './backup.js';
+import { pcTick } from './pc.js';
 
 setMessageClass(EmailMessage);
 
@@ -99,7 +100,7 @@ export default {
   // Every minute (wrangler.jsonc): send what has settled, or else check the last send landed.
   // One or the other, because a publish can use most of the 50 outside requests a run gets.
   async scheduled(event, env) {
-    let quiet = false;
+    let quiet = false; let checked = 'nothing';
     try {
       const r = await autoPublishTick(env);
       quiet = ['nothing', 'wait', 'started', 'off'].includes(r.did);
@@ -107,6 +108,7 @@ export default {
       if (r.did === 'published') await publishWorked(env, r.commit);
       if (quiet) {
         const l = await liveCheckTick(env);
+        checked = l.did;
         if (l.did === 'missing') await alert(env, { key: 'site-missing', subject: 'the site did not take the last update', lines: ['An update was sent and then built a second time, and the site still shows the older version.', '', 'Look at the last build in Cloudflare (Workers, blessyourpaws, Deployments), and at the Backup deploy run in GitHub Actions.'] });
         if (l.did === 'unknown') await alertIfRepeated(env, { key: 'site-unknown', subject: 'the editor cannot tell whether the site updated', lines: ['The site or GitHub has not answered the check for half an hour.'] }, { times: 3, minutes: 60 });
       }
@@ -114,13 +116,25 @@ export default {
       console.error('timer', err && err.stack ? err.stack : err);
       await alertIfRepeated(env, { key: `timer:${errorKey(err && err.message)}`, subject: 'the editor\u2019s timer is failing', lines: ['Saves may not be reaching the site.', '', `What it said: ${String((err && err.message) || err).slice(0, 600)}`] });
     }
+    let backedUp = false;
     // Its own try, so a publish that keeps failing never costs a night's backup, and on a quiet minute,
     // because D1 allows 50 queries a run.
     try {
-      if (quiet && await backupDue(env)) console.log('backup', JSON.stringify(await backup(env)));
+      if (quiet && await backupDue(env)) { backedUp = true; console.log('backup', JSON.stringify(await backup(env))); }
     } catch (err) {
       console.error('backup', err && err.stack ? err.stack : err);
       await alertIfRepeated(env, { key: 'backup', subject: 'the nightly backup is failing', lines: [`What it said: ${String((err && err.message) || err).slice(0, 600)}`] });
+    }
+    // Puppy Connection, on a minute with nothing else to do, because the 50 outside requests are shared.
+    try {
+      if (quiet && !backedUp && !['retried', 'missing', 'unknown'].includes(checked)) {
+        const r = await pcTick(env);
+        if (r.did === 'carried') console.log('puppy connection', JSON.stringify(r));
+        if (r.problem) await alertIfRepeated(env, { key: `pc:${errorKey(r.problem)}`, subject: 'Puppy Connection is not taking updates', lines: ['Changes saved here are not reaching the listings there. Nothing is lost, and they are sent again every minute.', '', `What it said: ${r.problem}`] }, { times: 10, minutes: 15 });
+      }
+    } catch (err) {
+      console.error('puppy connection', err && err.stack ? err.stack : err);
+      await alertIfRepeated(env, { key: `pc-timer:${errorKey(err && err.message)}`, subject: 'updates to Puppy Connection are failing', lines: [`What it said: ${String((err && err.message) || err).slice(0, 600)}`] });
     }
   },
   async fetch(request, env, ctx) {

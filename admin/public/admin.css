@@ -147,3 +147,4 @@ button,input,select,textarea{font:inherit;color:inherit}a{color:var(--forest)}im
 .df{flex-direction:row}.df .row{flex-wrap:nowrap}.df .row .btn{min-width:0;flex:1 1 0;padding:0 8px}.df .row:has(.btn:nth-child(3)){flex-wrap:wrap}.more{display:grid;gap:8px;margin-top:12px}.db>.panel{margin-bottom:12px}.cols+.panel{margin-top:12px}
 .lps button{min-height:56px}.vd{grid-template-columns:minmax(0,1fr)}.c3{width:100%}
 }
+.pcl{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.pcl a{text-decoration:underline}.pcl+.hint{margin-bottom:0}.pcr small{display:block;font-size:13px;color:var(--soft);font-weight:400}

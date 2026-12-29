@@ -1908,6 +1908,15 @@ JS = """// Bless Your Paws Puppies - v2
       if (hit) applySel.value = hit.value;
     }
   }
+  // A family who came from Puppy Connection finds that answer already chosen under "How did you
+  // hear about us?", even when they looked at a puppy's page first. They can change it.
+  var heardSel = document.getElementById('aheard'), fromPC = false;
+  try {
+    var cameFrom = document.referrer ? new URL(document.referrer).hostname : '';
+    if (/(^|[.])puppy-connection[.]com$/.test(cameFrom) || /[?&]utm_source=puppy-connection/.test(location.search)) sessionStorage.setItem('byp-from', 'pc');
+    fromPC = sessionStorage.getItem('byp-from') === 'pc';
+  } catch (e) {}
+  if (heardSel && !heardSel.value && fromPC) heardSel.value = 'Puppy Connection';
 
   var APPLIED = 'byp-applied';
   function applied(){

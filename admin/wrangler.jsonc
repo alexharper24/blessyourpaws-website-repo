@@ -38,6 +38,8 @@
   "vars": {
     "ALERT_FROM": "alerts@blessyourpawspuppies.com",
     "SITE_URL": "https://blessyourpawspuppies.com",
+    // Automated listing (worker/pc.js). It stays hidden until the secret PC_KEY is added.
+    "PC_ORIGIN": "https://portal.puppy-connection.com",
     "GITHUB_REPO": "alexharper24/blessyourpaws-website-repo",
     "GITHUB_BRANCH": "main",
     // "on" sends saves to the site by themselves. Read the waiting changes before turning it on.
@@ -52,4 +54,5 @@
   }
   // Secret, entered by Alex and never in this file:  wrangler secret put GITHUB_TOKEN
   // A fine-grained token for alexharper24/blessyourpaws-website-repo only, Contents read and write.
+  // Also PC_KEY, the automated listing key Puppy Connection's admin makes for this kennel.
 }
