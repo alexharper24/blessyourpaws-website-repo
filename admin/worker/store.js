@@ -117,6 +117,15 @@ async function sameName(env, litter, name, not) {
   if (same) no(`There is already a puppy called ${same.doc.name} in this litter.`);
 }
 
+/** Text that keeps its line breaks, one blank line at most between paragraphs. */
+function paragraphs(v, label, max, was) {
+  if (v === was) return was;
+  if (typeof v !== 'string') no(`${label} should be text.`);
+  const t = v.split(/\r?\n/).map((s) => text(s, label, max)).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  if (t.length > max) no(`${label} is longer than ${max} characters.`);
+  return t;
+}
+
 export async function updatePuppy(env, slug, body, actor) {
   const cur = await getRecord(env, 'puppies', slug);
   const d = cur.doc;
@@ -142,6 +151,8 @@ export async function updatePuppy(env, slug, body, actor) {
   // A puppy named in a batch may not have a color yet, but one that has a color keeps one.
   if ('color' in body) ch.color = text(body.color, 'Color', 60, { required: !!d.color, was: d.color });
   if ('note' in body) ch.note = text(body.note, 'Note', 200, { was: d.note });
+  // Under About on the puppy's page, and the description of its listing on Puppy Connection.
+  if ('about' in body) ch.about = paragraphs(body.about, 'Description', 1500, d.about || '') || undefined;
   if ('price' in body || 'cash_price' in body) {
     Object.assign(ch, ownPrice(body, (await getRecord(env, 'litters', d.litter)).doc.deposit));
   }

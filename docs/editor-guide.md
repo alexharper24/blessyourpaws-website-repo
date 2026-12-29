@@ -59,14 +59,18 @@ so Alex can see which ones bring families. **View on the site** beside it opens 
 You can put a puppy on Puppy Connection from here, and it stays up to date by itself.
 
 1. Open the puppy and find the **Puppy Connection** box, or open the litter and tap **List the litter**.
-2. Tap **List on Puppy Connection**. The photos, card price, deposit, dates and parents go with it.
-3. If the box says **Waiting for payment**, tap **Pay**. You pay on Puppy Connection's own page.
+2. Tap **List on Puppy Connection**. The photos, description, card price, deposit, dates and parents go with it.
+3. If the box says **Waiting for payment**, tap **Pay**. You pay on Puppy Connection's own page. The box
+   says so when Puppy Connection lists your puppies free, and then they go up by themselves.
 
-After that, a new price, a new photo, a reservation or an adoption reaches the listing a few minutes after
+After that, a new price, new words, a new photo, a reservation or an adoption reaches the listing a few minutes after
 you save it. Families there are sent to your application first, and then to the puppy's page on your site
 to pay the deposit. The cash price is shown on your site only.
 
-- The description is written on Puppy Connection, because this editor does not hold one.
+- The puppy's **Description** goes too, and shows on the puppy's page here under About. A change you save
+  here reaches the listing, unless the words were changed on Puppy Connection, which then stay as they are.
+- A mom or dad Puppy Connection does not have yet goes with a photo, breed, weight, registration and the
+  health records on your site. One it already has is left as it is.
 - **Stop following** leaves the listing up as it is and stops the updates.
 - **Take it off** takes the listing down for good. For a puppy who has a home, choose Adopted instead.
 - A photo you take off a puppy here stays on the listing until you remove it there.

@@ -88,6 +88,12 @@ publish, site rebuild or backup, because the 50 outside requests a run gets are 
 - **Listed once.** `pc_listings.source_id` is the puppy's page address at its first send and never changes.
   A listing typed in there by hand, with the same name and birth date, is joined, and its photos stay.
 - **Breeds.** `PC_BREEDS` maps a breed here to Puppy Connection's. Havapoo waits for a page there.
+- **One description.** A puppy's `about` shows on its page here and is the listing's description there. It
+  follows while the words there are the ones sent last (`pc_state_json.about`), so words changed there stay.
+- **New parents** go with breed, weight, registration (read from the Registration health line), photo and the
+  PDFs in `records`. A parent Puppy Connection already has is left alone.
+- **Free listing** is a switch in Puppy Connection's admin. When it is on, `pcLook` answers `free` and the
+  listing goes up with no payment.
 - **When it fails**, the box says why, it is sent again every minute, and Alex gets one email.
 - `node admin/pc.test.mjs` runs it against a stand-in.
 

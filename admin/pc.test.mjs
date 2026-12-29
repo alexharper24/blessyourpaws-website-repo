@@ -2,6 +2,7 @@
 // answers as its portal does. Nothing leaves this machine.
 import { checks, setup, ACTOR } from './test-support.mjs';
 import * as P from './worker/pc.js';
+import * as S from './worker/store.js';
 
 const { check, done } = checks();
 const no = async (fn) => { try { await fn(); return ''; } catch (e) { return `${e.status || ''} ${e.message}`; } };
@@ -16,18 +17,19 @@ const row = (t, id) => t.sqlite.prepare('SELECT * FROM pc_listings WHERE source_
 
 /** Puppy Connection's side: puppies by source id, with what was asked of it. */
 function theirs(t, { plan = false } = {}) {
-  const pups = new Map(); const calls = []; const st = { down: false, key: 'k', hand: [], site: 200 };
+  const pups = new Map(); const calls = []; const st = { down: false, key: 'k', hand: [], site: 200, docs: [], free: false };
   const J = (b, s = 200) => new Response(JSON.stringify(b), { status: s });
   globalThis.fetch = async (url, init = {}) => {
     const u = new URL(url); const m = init.method || 'GET';
-    if (u.origin === 'https://s.test') { calls.push(`site ${u.pathname}`); return new Response(new Uint8Array(9), { status: st.site, headers: { 'Content-Type': 'image/jpeg' } }); }
+    if (u.origin === 'https://s.test') { calls.push(`site ${u.pathname}`); return new Response(new Uint8Array(9), { status: st.site, headers: { 'Content-Type': /pdf$/.test(u.pathname) ? 'application/pdf' : 'image/jpeg' } }); }
     calls.push(`${m} ${u.pathname}`);
     if (st.down) return J({ error: 'x' }, 503);
     if (init.headers.Authorization !== `Bearer ${st.key}`) return J({ error: 'no' }, 401);
     const id = decodeURIComponent((u.pathname.match(/puppies\/([^/]+)/) || [])[1] || '');
     const state = (p) => ({ id: p.id, photos: p.photos, next_position: p.photos.length, max_photos: 15, publication_state: p.pub, payment_state: p.pay, availability: p.body.availability, is_public: p.pub === 'published', url: 'https://pc.test/x', mom: { id: 'm1', from_editor: true, has_photo: p.mom }, dad: { id: 'd1', from_editor: false, has_photo: true } });
-    if (u.pathname === '/api/auto/listings') return J({ fee_cents: 1499, plan: null, puppies: [...st.hand, ...[...pups].map(([k, p]) => ({ ...state(p), source_id: k, name: p.body.name, born_on: p.body.born_on }))] });
+    if (u.pathname === '/api/auto/listings') return J({ free: st.free, fee_cents: st.free ? 0 : 1499, plan: null, puppies: [...st.hand, ...[...pups].map(([k, p]) => ({ ...state(p), source_id: k, name: p.body.name, born_on: p.body.born_on }))] });
     if (u.pathname === '/api/auto/checkout') return J({ url: 'https://pay.test', count: 1, total_cents: 1499 });
+    if (/documents/.test(u.pathname)) { st.docs.push([u.searchParams.get('source'), u.searchParams.get('title'), init.headers['Content-Type']]); return J({ id: 'd' }); }
     if (/parents/.test(u.pathname)) { for (const p of pups.values()) p.mom = true; return J({ ok: true }); }
     let p = pups.get(id);
     if (m === 'PUT') {
@@ -68,7 +70,7 @@ const ready = (t, key = 'caleb') => save(t, key, { status: 'available', off: und
   check('the cash price is not sent', !JSON.stringify(b).includes('cash') && b.price !== (p.cash_price ?? l.cash_price));
   check('both parents, and what goes home', b.mom.name === doc(t, 'adults', l.dam).name && b.mom.weight_lb > 0 && b.dad.name === doc(t, 'adults', l.sire).name && b.includes.length === doc(t, 'breeds', 'munchkin-bernedoodle').kit.length, b.mom);
   check('the photos on the page, in order, 15 at most', JSON.stringify([...it.photos].sort((a, z) => a.at - z.at).map((x) => x.source_id)) === JSON.stringify(p.page_photos.slice(0, 15)));
-  check('mom\u2019s photo goes once', it.mom && pc.calls.filter((c) => /parents/.test(c)).length === 1);
+  check('mom\u2019s photo goes once', it.mom && pc.calls.filter((c) => /parents.*photo$/.test(c)).length === 1);
   check('waiting for payment', (await P.pcLook(t.env, ['caleb'])).rows[0].state === 'pay');
   check('one history line, which never starts a publish', t.sqlite.prepare("SELECT count(*) AS n FROM audit WHERE action = 'pc-list'").get().n === 1);
   let c = pc.calls.length; await P.pcTick(t.env); await P.pcTick(t.env);
@@ -86,6 +88,26 @@ const ready = (t, key = 'caleb') => save(t, key, { status: 'available', off: und
   check('a new address keeps the same listing', pc.pups.size === 1 && it.body.breeder_url === 'https://s.test/puppy-caleb-b' && (await P.pcLook(t.env, ['caleb-b'])).rows[0].stop);
   await P.pcStop(t.env, 'caleb-b', false, ACTOR);
   check('stop following leaves it there', it.un.remove === false && !row(t, 'caleb'));
+}
+{ // Her words, the parents' details and their health records
+  const t = await setup(); const pc = theirs(t, { plan: true }); pc.st.free = true;
+  const cur = () => t.sqlite.prepare("SELECT version FROM records WHERE file = 'puppies' AND key = 'caleb'").get().version;
+  ready(t); const told = 'He loves a lap.\n\nHe is the calm one.';
+  await S.updatePuppy(t.env, 'caleb', { about: told, version: cur() }, ACTOR);
+  check('a description is kept as typed', doc(t, 'puppies', 'caleb').about === told, doc(t, 'puppies', 'caleb').about);
+  check('the panel says there is no fee', (await P.pcLook(t.env, ['caleb'])).free === true);
+  await P.pcList(t.env, ['caleb'], ACTOR); await run(t);
+  const b = pc.pups.get('caleb').body;
+  check('it goes with the first send', b.description === told);
+  check('Troy goes with her breed as it is named there', b.mom.breed === 'mini-bernedoodle' && !b.mom.registry, b.mom);
+  check('and Bip Finch with his registration', b.dad.breed === 'cavalier-king-charles-spaniel' && b.dad.registry === 'AKC' && b.dad.registration === 'TS65827904', b.dad);
+  check('the health records on this site go once, as PDFs with their names', JSON.stringify(pc.st.docs) === JSON.stringify([['records/troy-wisdom-panel-2026-02-21.pdf', 'Wisdom Panel report', 'application/pdf'], ['records/troy-ofa-eyes-2026-08-14.pdf', 'OFA eye certificate', 'application/pdf']]), pc.st.docs);
+  const c = pc.calls.length;
+  await S.updatePuppy(t.env, 'caleb', { about: 'New words.', version: cur() }, ACTOR); await run(t);
+  const it = pc.pups.get('caleb');
+  check('new words follow, with the words sent before', pc.calls.length > c && it.body.description === 'New words.' && it.body.description_was === told, it.body);
+  await S.updatePuppy(t.env, 'caleb', { about: '', version: cur() }, ACTOR);
+  check('emptied, it leaves no trace in the site\u2019s data', !('about' in doc(t, 'puppies', 'caleb')));
 }
 { // Caleb's own case: typed in there by hand
   const t = await setup(); const pc = theirs(t); ready(t);
