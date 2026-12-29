@@ -19,7 +19,7 @@ export const RETRY_SECONDS = 600;
 
 // Rows that change nothing a publish sends. A payment's own status row is not here: it commits
 // itself (payments.js), and when that commit failed this is what carries it to the site.
-const QUIET = "action NOT IN ('publish', 'people-add', 'people-remove', 'settings', 'stripe-test', 'stripe-clash', 'stripe-repeat', 'stripe-paid', 'pay-link', 'pay-link-off')";
+const QUIET = "action NOT IN ('publish', 'people-add', 'people-remove', 'settings', 'stripe-test', 'stripe-clash', 'stripe-repeat', 'stripe-paid', 'pay-link', 'pay-link-off', 'pc-list', 'pc-unlist')";
 const ago = (iso, now) => (now - Date.parse(iso)) / 1000;
 export const autoOn = (env) => env.AUTO_PUBLISH === 'on' && !!env.GITHUB_TOKEN;
 

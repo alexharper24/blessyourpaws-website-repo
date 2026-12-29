@@ -74,6 +74,23 @@ live database already has records, and must never be forced once an owner has sa
 - **Backup deploy** (`.github/workflows/backup-deploy.yml`) needs the `CLOUDFLARE_API_TOKEN` repository
   secret. Without it, it can only report a missed build.
 
+## Automated listing on Puppy Connection (2026-12-29)
+
+`worker/pc.js`, adapted from Teapup's. A puppy's panel has a Puppy Connection box and a litter's panel has
+List the litter. The minute timer sends what is queued and carries later changes, on a minute with no
+publish, site rebuild or backup, because the 50 outside requests a run gets are shared.
+
+- **Off until the key is in.** The key is made on this kennel's page in Puppy Connection's admin and shown
+  once. Alex stores it with `wrangler secret put PC_KEY`. Without it nothing shows and nothing is sent.
+- **Families apply here first.** Each listing carries `apply_url` and the litter's flat deposit. Puppy
+  Connection makes the application its main button and takes no payment. Do not connect this kennel to
+  Stripe there.
+- **Listed once.** `pc_listings.source_id` is the puppy's page address at its first send and never changes.
+  A listing typed in there by hand, with the same name and birth date, is joined, and its photos stay.
+- **Breeds.** `PC_BREEDS` maps a breed here to Puppy Connection's. Havapoo waits for a page there.
+- **When it fails**, the box says why, it is sent again every minute, and Alex gets one email.
+- `node admin/pc.test.mjs` runs it against a stand-in.
+
 ## Pending
 
 - [ ] Invite Joy when Alex supplies her address, in Settings and in the Access policy.

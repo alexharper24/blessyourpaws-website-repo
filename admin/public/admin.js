@@ -3,16 +3,16 @@
 
 import {
   $, $$, api, ask, box, cash, closeAll, day, esc, fld, isOpen, onBack, open, plural, post, saving, tag, toast, todayHere, usd, values,
-} from './ui.js?v=11';
-import { pic } from './photos.js?v=11';
+} from './ui.js?v=12';
+import { pic } from './photos.js?v=12';
 import {
   breedOf, breedRec, cashOf, cover, docs, g, kids, litter, litters, load, nameOf, next, pair, parents, priceOf, puppy, ready, review, waitOf,
-} from './state.js?v=11';
+} from './state.js?v=12';
 import {
   addPuppy, changes, editBreed, editLitter, editParent, editPuppy, editReview, namePuppies, newLitter, onRender, openRecord, payLinks, recordBirth, saved, thumb,
-} from './panels.js?v=11';
-import { daysBetween, factOf, parentWaits, plusDays } from './rules.js?v=11';
-import { few, lately, statusMove } from './lately.js?v=11';
+} from './panels.js?v=12';
+import { daysBetween, factOf, parentWaits, plusDays } from './rules.js?v=12';
+import { few, lately, statusMove } from './lately.js?v=12';
 
 let view = 'today'; let filter = 'all';
 const openPast = new Set();
@@ -207,6 +207,7 @@ const DID = {
   'add-breed': 'added the breed', birth: 'recorded the birth of', 'remove-puppy': 'took off the list', retire: 'moved to past', unretire: 'brought back', off: 'took off the list',
   hide: 'hid the review from', show: 'showed the review from', move: 'reordered', undo: 'undid a change to', 'people-add': 'invited', 'people-remove': 'removed',
   'pay-link': 'made a payment link for', 'pay-link-off': 'turned off a payment link for',
+  'pc-list': 'listed on Puppy Connection', 'pc-unlist': 'stopped the Puppy Connection listing for',
 };
 function about(a) {
   const rec = a.file && g.S[a.file] && [...g.S[a.file], ...(a.file === 'puppies' ? g.S.removed : [])].find((r) => r.key === a.key);

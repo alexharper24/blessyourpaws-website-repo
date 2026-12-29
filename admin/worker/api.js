@@ -5,6 +5,8 @@
 //   POST /api/puppies/<slug>              edit, change status, or reorder photos
 //   GET  /api/puppies/<slug>/links        this puppy's payment links
 //   POST /api/puppies/<slug>/links        make one, or { off: id } to turn one off
+//   GET  /api/pc?keys=a,b                  where these puppies stand on Puppy Connection
+//   POST /api/pc                          { list: [keys] }, { stop: key }, { remove: key } or { pay: true }
 //   POST /api/litters                     start a litter
 //   POST /api/litters/<slug>              edit, or move to past litters
 //   POST /api/litters/<slug>/puppies      name the puppies, a whole litter in one save
@@ -26,6 +28,7 @@
 
 import * as S from './store.js';
 import { cancelLink, createLink, listLinks } from './paylinks.js';
+import { pcList, pcLook, pcOn, pcPay, pcStop } from './pc.js';
 import { publishFailed, publishWorked } from './alerts.js';
 import { pending, publish, undo, history } from './publish.js';
 import { photoUrls } from './uploads.js';
@@ -62,7 +65,20 @@ export async function handleApi(request, env, url, who) {
       puppies, litters, adults, reviews, breeds, settings,
       uploads: await photoUrls(env),
       auto: autoOn(env),
+      pc: pcOn(env),
     });
+  }
+
+  if (what === 'pc') {
+    if (method === 'GET') return json(await pcLook(env, (url.searchParams.get('keys') || '').split(',').filter(Boolean)));
+    if (method === 'POST') {
+      const b = await body(request);
+      if (b.pay) return json({ ok: true, ...await pcPay(env) });
+      if (b.list) return json({ ok: true, ...await pcList(env, b.list, actor) });
+      if (!b.stop && !b.remove) throw new HttpError(400, 'Choose a puppy.');
+      await pcStop(env, b.remove || b.stop, !!b.remove, actor);
+      return json({ ok: true });
+    }
   }
 
   if (what === 'puppies' && id && sub === 'links') {

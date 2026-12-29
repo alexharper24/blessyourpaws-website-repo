@@ -54,6 +54,23 @@ Open an available puppy and tap **Listing links** at the top. Tap the site you a
 PuppyFinder, and the puppy's link is copied, ready to paste into your listing. Each site has its own link,
 so Alex can see which ones bring families. **View on the site** beside it opens the puppy's page.
 
+## Puppy Connection
+
+You can put a puppy on Puppy Connection from here, and it stays up to date by itself.
+
+1. Open the puppy and find the **Puppy Connection** box, or open the litter and tap **List the litter**.
+2. Tap **List on Puppy Connection**. The photos, card price, deposit, dates and parents go with it.
+3. If the box says **Waiting for payment**, tap **Pay**. You pay on Puppy Connection's own page.
+
+After that, a new price, a new photo, a reservation or an adoption reaches the listing a few minutes after
+you save it. Families there are sent to your application first, and then to the puppy's page on your site
+to pay the deposit. The cash price is shown on your site only.
+
+- The description is written on Puppy Connection, because this editor does not hold one.
+- **Stop following** leaves the listing up as it is and stops the updates.
+- **Take it off** takes the listing down for good. For a puppy who has a home, choose Adopted instead.
+- A photo you take off a puppy here stays on the listing until you remove it there.
+
 ## To add a puppy
 
 1. Tap **Add a puppy**.
