@@ -2,7 +2,7 @@
 name: blessyourpaws-website-repo
 description: Project state for Bless Your Paws Puppies, read first every session
 kind: breeder-site
-updated: 2026-12-27
+updated: 2026-12-29
 seo_run: {date: 2026-11-03, mode: plan, proposal: "C:\\Git_Repos\\hs-seo-data\\blessyourpaws\\2026-11-03\\proposal.md", held_back: [g1-money-searches, g1-competitors]}
 gate: G5
 review_url: ""
@@ -30,6 +30,7 @@ context:
     - {fact: "whether the Doberman line is meant to be searched for under this site (the Havapoo line is, Alex 2026-12-03)", source: unknown}
     - {fact: "one review published on the site, from a buyer who reserved a puppy from this litter", source: published}
 open:
+  - {id: pc-listing-key, gate: G5, blocked_on: alex, item: "Make the automated listing key on the Bless Your Paws page in the Puppy Connection admin and store it as PC_KEY on the blessyourpaws-admin Worker. Then open Caleb in the editor and press Connect it. Do not connect this kennel to Stripe on Puppy Connection"}
   # G1 Discovery, still owed by a live site (added by the seo-run of 2026-11-03)
   - {id: g1-business, gate: G1, blocked_on: alex, item: "Business model and audiences unanswered: litters per year and the next due date, whether the Doberman line belongs to this site (the Havapoo line, due Q3 2027, is confirmed for this site and replaces the Maltipoo line), which buyers (local or the 26 delivery states), what a good year looks like, which contact counts as the win, and what sets Hope and Joy apart. Questions in the 2026-11-03 proposal"}
   - {id: g1-sales-by-entity, gate: G1, blocked_on: client, item: "How each adopted or reserved family first found the business, and which puppies went first. Questions in the 2026-11-03 proposal"}
@@ -72,6 +73,7 @@ open:
   - {id: g5-core-update-dec, gate: G5, blocked_on: claude, item: "munchkin bernedoodle slipped from 13.2 (November) to 19.4 (December 1 to 20) across the December 2 to 18 core update while the other three breeder sites held. Reread after 2027-01-05 before changing the guide"}
   - {id: g4-cf-beacon, gate: G4, blocked_on: alex, item: "The live site loads a Cloudflare Web Analytics beacon (cdn-cgi/rum request seen in Lighthouse 2026-12-22), switched on in the dashboard and not in this repo. The privacy page names only Google Analytics. Alex keeps it, and the page gains a line, or turns it off"}
 closed:
+  - {id: editor-puppy-connection, closed: 2026-12-29, evidence: "PR 2. admin/worker/pc.js, migration 005 applied and read back, editor version 514fd57c deployed from main. 29 checks in admin/pc.test.mjs, and one listing carried end to end against the Puppy Connection portal code run locally. Shown only once PC_KEY is stored. The application starts with Puppy Connection chosen for families who came from there"}
   - {id: editor-panels-as-teapup, closed: 2026-12-27, evidence: "Alex asked for the editor panels to follow the Teapup and Sweet Puppy Paws ones. Status, View on the site and Listing links in the header; Mark reserved, Payment link, Remove, Cancel and Save in the footer; columns end level; a tall record goes to three columns (admin/public/ui.js, fit). Measured at 1440x860, 1920x960, 1280x600, tablets both ways up and 375. Remove now works on a puppy with photos: data off:true, page 301s to the list, Bring back on the litter. Editor files are v=11"}
   - {id: alert-address, closed: 2026-12-27, evidence: "ALERT_TO stored on both Workers and the address shows verified in Email Routing. No real alert has been sent yet"}
   - {id: backup-deploy-token, closed: 2026-12-27, evidence: "Secret stored by Alex. Forced run 52209355247 built and deployed main, and the live build.json carried the commit"}
